@@ -10,10 +10,13 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
+    "prettier": "3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0"
   },
   "scripts": {
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write backend/src frontend/src shared/src",
+    "format:check": "prettier --check backend/src frontend/src shared/src"
   }
 }
