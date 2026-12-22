@@ -8,6 +8,12 @@
     "shared"
   ],
   "devDependencies": {
-    "typescript": "5.9.3"
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0"
   }
 }
