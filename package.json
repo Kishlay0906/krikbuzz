@@ -1,0 +1,13 @@
+{
+  "name": "krikbuzz",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "shared"
+  ],
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
