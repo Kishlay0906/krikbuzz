@@ -93,7 +93,7 @@ krikbuzz/
 
 ## Development Roadmap
 
-- [ ] Phase 01 - Repository and environment setup
+- [x] Phase 01 - Repository and environment setup
 - [ ] Phase 02 - Backend foundation and API contract
 - [ ] Phase 03 - Database design and persistence
 - [ ] Phase 04 - Authentication and authorization
@@ -118,10 +118,73 @@ krikbuzz/
 - Generate statistical answers from verified match records.
 - Maintain persistent and recoverable application state.
 
+## Local Development Setup
+
+### Prerequisites
+
+- Node.js 24
+- npm
+- Docker Desktop with Docker Compose
+- Git
+
+### Clone the repository
+
+```bash
+git clone https://github.com/Kishlay0906/krikbuzz.git
+cd krikbuzz
+```
+
+### Install dependencies
+
+```bash
+npm ci
+```
+
+### Initialize local environment variables
+
+```bash
+node scripts/init-env.mjs
+```
+
+This generates a private `.env` file containing local database
+credentials and a JWT secret.
+
+The initialization script preserves existing environment files.
+Additional configuration variables are documented in `.env.example`.
+
+### Start PostgreSQL
+
+```bash
+docker compose up -d --wait db
+```
+
+### Build shared contracts
+
+```bash
+npm run build -w @krikbuzz/shared
+```
+
+### Start the frontend
+
+```bash
+npm run dev -w frontend
+```
+
+The development server normally runs at http://localhost:5173.
+
+### Code quality checks
+
+```bash
+npm run lint
+npm run format:check
+npm run typecheck --workspaces
+```
+
 ## Development Status
 
-Currently under active development.
+The initial development environment includes the frontend,
+backend and shared TypeScript workspaces, code quality tooling
+and a persistent local PostgreSQL database.
 
-Local installation instructions, API documentation, architecture
-diagrams and deployment details will be added as the corresponding
-components are implemented.
+HTTP endpoints, authentication, cricket simulation and real-time
+match features are under development.
