@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
-import { app } from "./app.js";
+import { app, getDatabase } from "./app.js";
 import { env } from "./config/env.js";
-import { createPrismaClient } from "./db/prisma.js";
 import {
   simulateDemoBall,
   startSimulator
@@ -9,7 +8,7 @@ import {
 
 const server = createServer(app);
 
-const db = createPrismaClient(env.DATABASE_URL);
+const db = getDatabase();
 
 let stopSimulator: (() => Promise<void>) | undefined;
 

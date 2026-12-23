@@ -1,0 +1,87 @@
+import type { PrismaClient } from "../../generated/prisma/client.js";
+import { AppError } from "../../utils/app-error.js";
+
+export function parseSince(value: unknown): number {
+  if (value === undefined) {
+    return 0;
+  }
+
+  if (typeof value !== "string" || !/^[0-9]+$/.test(value)) {
+    throw new AppError(
+      400,
+      "INVALID_SINCE",
+      "Expected a non-negative integer"
+    );
+  }
+
+  const since = Number(value);
+
+  if (since > 2_147_483_647) {
+    throw new AppError(
+      400,
+      "INVALID_SINCE",
+      "Sequence exceeds the database limit"
+    );
+  }
+
+  return since;
+}
+
+export async function readBallsSince(
+  db: PrismaClient,
+  matchId: string,
+  since: number
+) {
+  const rows = await db.delivery.findMany({
+    where: {
+      matchId,
+      seq: {
+        gt: since
+      }
+    },
+    orderBy: {
+      seq: "asc"
+    },
+    select: {
+      matchId: true,
+      seq: true,
+      cycleId: true,
+      innings: true,
+      over: true,
+      batterId: true,
+      bowlerId: true,
+      batRuns: true,
+      extras: true,
+      extraType: true,
+      isLegal: true,
+      wicket: true,
+      scoreAfter: true,
+      commentary: true,
+      createdAt: true
+    }
+  });
+
+  if (rows.length === 0) {
+    const match = await db.match.findUnique({
+      where: {
+        id: matchId
+      },
+      select: {
+        id: true
+      }
+    });
+
+    if (!match) {
+      throw new AppError(
+        404,
+        "MATCH_NOT_FOUND",
+        "Match not found"
+      );
+    }
+  }
+
+  return rows.map((row) => ({
+    type: "ball" as const,
+    ...row
+  }));
+}

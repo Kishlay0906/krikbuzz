@@ -1,15 +1,17 @@
+import { simulateDemoBall } from "../src/modules/cricket/simulator.js";
 import { playDelivery } from "../src/modules/cricket/apply-ball.js";
 import { loadMatchState } from "../src/modules/cricket/match-state.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createPrismaClient } from "../src/db/prisma.js";
+import request from "supertest";
+import { app, getDatabase } from "../src/app.js";
 import type { CricketState } from "../src/modules/cricket/cricket.types.js";
 import { persistDelivery } from "../src/modules/cricket/persist-delivery.js";
 
 describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
   "delivery persistence",
   () => {
-    let db: ReturnType<typeof createPrismaClient>;
+    let db: ReturnType<typeof getDatabase>;
 
     beforeAll(() => {
       const url = process.env.DATABASE_URL;
@@ -23,7 +25,7 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
         throw new Error("Expected an isolated test database");
       }
 
-      db = createPrismaClient(url);
+      db = getDatabase();
     });
 
     afterAll(async () => {
@@ -298,6 +300,300 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
           totalRuns: 0
         }
       ]);
+    });
+        it("starts a new demo cycle without losing delivery history", async () => {
+                  
+      const players = (["home", "away"] as const).flatMap((side) =>
+        Array.from({ length: 11 }, (_, i) => ({
+          id: randomUUID(),
+          name: side + (i + 1),
+          side,
+          battingOrder: i + 1
+        }))
+      );
+
+      await db.match.create({
+        data: {
+          id: "demo",
+          homeTeam: "Home",
+          awayTeam: "Away",
+          oversPerInnings: 1,
+          players: {
+            create: players
+          },
+          overs: {
+            create: {
+              cycleId: 1,
+              innings: 1,
+              number: 1
+            }
+          }
+        }
+      });
+
+      await db.match.update({
+        where: { id: "demo" },
+        data: {
+          strikerId: players[0]!.id,
+          nonStrikerId: players[1]!.id
+        }
+      });
+
+      let state = await loadMatchState(db, "demo");
+
+      for (
+        let i = 0;
+        i < 30 && state.status !== "completed";
+        i++
+      ) {
+        expect(await simulateDemoBall(db)).toBe(true);
+
+        state = await loadMatchState(db, "demo");
+      }
+
+      expect(state.status).toBe("completed");
+
+      const last = state.lastSeq;
+
+            const path = "/api/matches/demo/scorecard";
+      const finished = await request(app).get(path).expect(200);
+
+      expect(finished.body.scorecard.innings).toHaveLength(2);
+      expect(finished.body.scorecard.result).not.toBeNull();
+
+      expect(await simulateDemoBall(db)).toBe(true);
+
+      const next = await loadMatchState(db, "demo");
+
+      expect(next).toMatchObject({
+        cycleId: 2,
+        lastSeq: last + 1,
+        status: "live",
+        innings: 1,
+        battingSide: "home",
+        target: null
+      });
+      const restarted = await request(app).get(path).expect(200);
+
+      expect(restarted.body.scorecard).toMatchObject({
+        cycleId: 2,
+        lastSeq: last + 1,
+        result: null,
+        innings: [
+          {
+            number: 1,
+            runs: next.runs,
+            wickets: next.wickets
+          }
+        ]
+      });
+      const first = await db.delivery.findUniqueOrThrow({
+        where: {
+          matchId_seq: {
+            matchId: "demo",
+            seq: last + 1
+          }
+        }
+      });
+
+      expect(first).toMatchObject({
+        cycleId: 2,
+        over: 1,
+        batterId: players[0]!.id
+      });
+
+      expect(next.runs).toBe(first.batRuns + first.extras);
+
+      expect(next.wickets).toBe(Number(first.wicket));
+
+      expect(next.legalBalls).toBe(Number(first.isLegal));
+
+      expect(
+        await db.delivery.count({
+          where: {
+            matchId: "demo",
+            cycleId: 1
+          }
+        })
+      ).toBe(last);
+            const replay = await request(app)
+        .get(`/api/matches/demo/balls?since=${last - 1}`)
+        .expect(200);
+
+      expect(replay.body.balls).toMatchObject([
+        {
+          cycleId: 1,
+          seq: last
+        },
+        {
+          cycleId: 2,
+          seq: last + 1
+        }
+      ]);
+    }, 15000);
+
+        it("replays only missed balls, including illegal deliveries", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      const path = `/api/matches/${matchId}/balls`;
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const first = await persistDelivery(db, state, ball);
+
+      const wide = await persistDelivery(db, first.next, {
+        ...ball,
+        extraType: "wide",
+        isLegal: false,
+        batRuns: 0,
+        extras: 1
+      });
+
+      await persistDelivery(db, wide.next, {
+        ...ball,
+        extraType: "noBall",
+        isLegal: false,
+        extras: 1
+      });
+
+      const res = await request(app)
+        .get(path + "?since=1")
+        .expect(200);
+
+      expect(res.body.balls).toMatchObject([
+        {
+          type: "ball",
+          matchId,
+          seq: 2,
+          extraType: "wide"
+        },
+        {
+          type: "ball",
+          matchId,
+          seq: 3,
+          extraType: "noBall"
+        }
+      ]);
+
+      await request(app)
+        .get(path + "?since=3")
+        .expect(200, { balls: [] });
+
+      const all = await request(app)
+        .get(path)
+        .expect(200);
+
+      expect(all.body.balls).toHaveLength(3);
+    });
+    it("reconciles batting, bowling and all four extras", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const path = `/api/matches/${matchId}/scorecard`;
+      const empty = await request(app).get(path).expect(200);
+
+      expect(empty.body.scorecard.innings[0].runRate).toBeNull();
+
+      const extra = {
+        ...ball,
+        batRuns: 0,
+        extras: 1
+      } as const;
+
+      const deliveries = [
+        { ...extra, extraType: "wide", isLegal: false },
+        { ...extra, extraType: "noBall", isLegal: false, batRuns: 4 },
+        { ...extra, extraType: "bye" },
+        { ...extra, extraType: "legBye" },
+        { ...ball, batRuns: 6 }
+      ] as const;
+
+      let current: CricketState = state;
+
+      for (const delivery of deliveries) {
+        current = (await persistDelivery(db, current, delivery)).next;
+      }
+
+      const res = await request(app).get(path).expect(200);
+
+      expect(res.body.scorecard.innings[0]).toMatchObject({
+        runs: 14,
+        wickets: 0,
+        legalBalls: 3,
+        overs: "0.3",
+        extras: {
+          wide: 1,
+          noBall: 1,
+          bye: 1,
+          legBye: 1,
+          total: 4
+        },
+        batting: [
+          {
+            name: "A",
+            runs: 10,
+            balls: 3,
+            fours: 1,
+            sixes: 1,
+            strikeRate: 333.33
+          },
+          {
+            name: "B",
+            runs: 0,
+            balls: 1
+          }
+        ],
+        bowling: [
+          {
+            name: "C",
+            runs: 12,
+            legalBalls: 3,
+            economy: 24
+          }
+        ]
+      });
+
+      await request(app)
+        .get("/api/matches/missing/scorecard")
+        .expect(404);
+    });
+    
+    it("rejects invalid cursors and unknown matches", async () => {
+      const path = "/api/matches/missing/balls";
+
+      for (const value of [
+        "-1",
+        "1.5",
+        "abc",
+        "",
+        "2147483648",
+        "1&since=2"
+      ]) {
+        const res = await request(app)
+          .get(path + "?since=" + value)
+          .expect(400);
+
+        expect(res.body.error.code).toBe("INVALID_SINCE");
+      }
+
+      await request(app)
+        .get(path + "?since=0")
+        .expect(404);
     });
   }
 );

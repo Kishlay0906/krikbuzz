@@ -1,3 +1,4 @@
+import { restartDemo } from "./restart-demo.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { generateDelivery } from "./generate-delivery.js";
 import { loadMatchState } from "./match-state.js";
@@ -8,11 +9,12 @@ const INTERVAL_MS = 2500;
 export async function simulateDemoBall(
   db: PrismaClient
 ): Promise<boolean> {
-  const state = await loadMatchState(db, "demo");
+  let state = await loadMatchState(db, "demo");
 
   if (state.status === "completed") {
-    console.log("[demo] Match already completed.");
-    return false;
+    state = await restartDemo(db, state);
+
+    console.log(`[demo] Starting cycle ${state.cycleId}`);
   }
 
   const ball = generateDelivery(state, "demo");
@@ -24,14 +26,13 @@ export async function simulateDemoBall(
   );
 
   console.log(
-    `[demo] ${delivery.createdAt.toISOString()} seq=${delivery.seq} ` +
-      `innings=${delivery.innings} over=${delivery.over} ` +
+    `[demo] ${delivery.createdAt.toISOString()} cycle=${delivery.cycleId} ` +
+      `seq=${delivery.seq} innings=${delivery.innings} over=${delivery.over} ` +
       `runs=${ball.batRuns + ball.extras} wicket=${ball.wicket}`
   );
 
   if (next.status === "completed") {
-    console.log("[demo] Match completed.");
-    return false;
+    console.log(`[demo] Cycle ${next.cycleId} completed.`);
   }
 
   return true;

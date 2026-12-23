@@ -1,0 +1,102 @@
+import { readScorecard } from "./detailed-scorecard.js";
+import { parseSince, readBallsSince } from "./ball-history.js";
+import { Router } from "express";
+import type {
+  Prisma,
+  PrismaClient
+} from "../../generated/prisma/client.js";
+import { AppError } from "../../utils/app-error.js";
+import { runRate } from "../cricket/scorecard.js";
+
+const fields = {
+  id: true,
+  homeTeam: true,
+  awayTeam: true,
+  status: true,
+  cycleId: true,
+  lastSeq: true,
+  innings: true,
+  battingSide: true,
+  oversPerInnings: true,
+  runs: true,
+  wickets: true,
+  legalBalls: true,
+  target: true,
+  strikerId: true,
+  nonStrikerId: true,
+  updatedAt: true
+} as const satisfies Prisma.MatchSelect;
+
+type MatchRow = Prisma.MatchGetPayload<{
+  select: typeof fields;
+}>;
+
+function snapshot(row: MatchRow) {
+  const balls = row.legalBalls;
+
+  const rate = runRate(row.runs, balls);
+
+  return {
+    ...row,
+    overs: `${Math.floor(balls / 6)}.${balls % 6}`,
+    runRate: rate === null ? null : Number(rate.toFixed(2))
+  };
+}
+
+export function createMatchesRouter(getDb: () => PrismaClient) {
+  const router = Router();
+
+  router.get("/", async (_req, res) => {
+    const rows = await getDb().match.findMany({
+      select: fields,
+      orderBy: {
+        id: "asc"
+      }
+    });
+
+    res.set("Cache-Control", "no-store").json({
+      matches: rows.map(snapshot)
+    });
+  });
+
+  router.get("/:id", async (req, res) => {
+    const row = await getDb().match.findUnique({
+      where: {
+        id: req.params.id
+      },
+      select: fields
+    });
+
+    if (!row) {
+      throw new AppError(
+        404,
+        "MATCH_NOT_FOUND",
+        "Match not found"
+      );
+    }
+
+    res.set("Cache-Control", "no-store").json({
+      match: snapshot(row)
+    });
+  });
+
+    router.get("/:id/balls", async (req, res) => {
+    const since = parseSince(req.query.since);
+
+    const balls = await readBallsSince(
+      getDb(),
+      req.params.id,
+      since
+    );
+
+    res.set("Cache-Control", "no-store").json({
+      balls
+    });
+  });
+  router.get("/:id/scorecard", async (req, res) => {
+    const scorecard = await readScorecard(getDb(), req.params.id);
+
+    res.set("Cache-Control", "no-store").json({ scorecard });
+  });
+  return router;
+}
