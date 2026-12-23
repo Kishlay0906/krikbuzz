@@ -1,3 +1,4 @@
+import { matchRooms } from "./realtime/match-rooms.js";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { app, getDatabase } from "./app.js";
@@ -20,7 +21,7 @@ const hub = new WebSocketServer({
 let stopSimulator: (() => Promise<void>) | undefined;
 let closing = false;
 
-server.on("upgrade", (request, socket, head) => {
+server.on("upgrade", async (request, socket, head) => {
   socket.on("error", () => socket.destroy());
 
   function reject(status: string) {
@@ -61,15 +62,46 @@ server.on("upgrade", (request, socket, head) => {
   } catch {
     return reject("400 Bad Request");
   }
+  try {
+    const match = await db.match.findUnique({
+      where: { id: matchId },
+      select: { id: true }
+    });
+
+    if (!match) {
+      return reject("404 Not Found");
+    }
+  } catch {
+    return reject("503 Service Unavailable");
+  }
+
+  if (socket.destroyed) return;
+
+  if (closing) {
+    return reject("503 Service Unavailable");
+  }
 
   hub.handleUpgrade(request, socket, head, (client) => {
     client.on("error", (error) => {
       console.error("[ws] Client error:", error.message);
     });
 
+          void matchRooms
+      .joinWithReplay(db, matchId, client, since)
+      .catch(error => {
+        console.error("[ws] Replay failed", {
+          matchId,
+          since,
+          error
+        });
+
+        client.close(1011, "Replay failed");
+      });
+
     console.log("[ws] Connected", {
       matchId,
-      since
+      since,
+      viewers: matchRooms.size(matchId)
     });
   });
 });

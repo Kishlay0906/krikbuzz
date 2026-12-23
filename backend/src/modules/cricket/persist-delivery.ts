@@ -1,3 +1,4 @@
+import { matchRooms } from "../../realtime/match-rooms.js";
 import { updateOver } from "./match-state.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { playDelivery } from "./apply-ball.js";
@@ -27,7 +28,7 @@ export async function persistDelivery(
 
   const over = Math.floor(state.legalBalls / 6) + 1;
 
-  return db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
     const updated = await tx.match.updateMany({
       where: {
         id: matchId,
@@ -70,6 +71,21 @@ export async function persistDelivery(
 
     await updateOver(tx, state, ball, next);
 
-return { delivery, next };
+    return { delivery, next };
   });
+
+  try {
+    matchRooms.publish({
+      type: "ball",
+      ...result.delivery
+    });
+  } catch (error) {
+    console.error("[ws] Broadcast failed after commit", {
+      matchId,
+      seq: result.delivery.seq,
+      error
+    });
+  }
+
+  return result;
 }

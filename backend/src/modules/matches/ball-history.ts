@@ -30,13 +30,15 @@ export function parseSince(value: unknown): number {
 export async function readBallsSince(
   db: PrismaClient,
   matchId: string,
-  since: number
+  since: number,
+  through = 2_147_483_647
 ) {
   const rows = await db.delivery.findMany({
     where: {
       matchId,
       seq: {
-        gt: since
+        gt: since,
+        lte: through
       }
     },
     orderBy: {

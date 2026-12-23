@@ -1,8 +1,17 @@
+
+import { matchRooms } from "../src/realtime/match-rooms.js";
 import { simulateDemoBall } from "../src/modules/cricket/simulator.js";
 import { playDelivery } from "../src/modules/cricket/apply-ball.js";
 import { loadMatchState } from "../src/modules/cricket/match-state.js";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi
+} from "vitest";
 import request from "supertest";
 import { app, getDatabase } from "../src/app.js";
 import type { CricketState } from "../src/modules/cricket/cricket.types.js";
@@ -109,6 +118,74 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
 
       return { matchId, state, ball };
     }
+
+        it("publishes one ball after commit and none on rollback", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      const over = {
+        matchId,
+        cycleId: 1,
+        innings: 1,
+        number: 1
+      };
+
+      const publish = vi.spyOn(matchRooms, "publish");
+
+      try {
+        await db.over.create({
+          data: {
+            ...over,
+            status: "voided"
+          }
+        });
+
+        await expect(
+          persistDelivery(db, state, ball)
+        ).rejects.toThrow("Stale over state");
+
+        expect(publish).not.toHaveBeenCalled();
+
+        expect(
+          await db.delivery.count({
+            where: { matchId }
+          })
+        ).toBe(0);
+
+        await db.over.updateMany({
+          where: over,
+          data: {
+            status: "open"
+          }
+        });
+
+        const { delivery } = await persistDelivery(
+          db,
+          state,
+          ball
+        );
+
+        expect(delivery.seq).toBe(1);
+
+        expect(publish).toHaveBeenCalledTimes(1);
+
+        expect(publish).toHaveBeenCalledWith({
+          type: "ball",
+          ...delivery
+        });
+
+        const replay = await request(app)
+          .get(`/api/matches/${matchId}/balls?since=0`)
+          .expect(200);
+
+        const event = publish.mock.calls[0]?.[0];
+
+        expect(replay.body.balls).toEqual([
+          JSON.parse(JSON.stringify(event))
+        ]);
+      } finally {
+        publish.mockRestore();
+      }
+    });
 
     it("rolls back the score if the over is missing", async () => {
       const { matchId, state, ball } = await fixture();
