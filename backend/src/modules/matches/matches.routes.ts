@@ -1,3 +1,6 @@
+import { validateBody } from "../../middleware/validate.js";
+import { predictionSchema } from "../predictions/prediction.schema.js";
+import { submitPrediction } from "../predictions/prediction.service.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { simulateMatchBall } from "../cricket/simulator.js";
@@ -145,6 +148,30 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
 
         throw error;
       }
+    }
+  );
+
+    router.post<{ id: string }>(
+    "/:id/predictions",
+    requireAuth,
+    validateBody(predictionSchema),
+    async (req, res) => {
+      if (!req.user) {
+        throw new AppError(
+          401,
+          "UNAUTHORIZED",
+          "Authentication required."
+        );
+      }
+
+      const prediction = await submitPrediction(
+        getDb(),
+        req.params.id,
+        req.user.id,
+        req.body
+      );
+
+      res.status(201).json({ prediction });
     }
   );
   return router;

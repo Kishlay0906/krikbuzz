@@ -1,3 +1,5 @@
+import { submitPrediction } from "../src/modules/predictions/prediction.service.js";
+import { getPredictionWindow } from "../src/modules/predictions/prediction-window.js";
 import { once } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
 import { matchRooms } from "../src/realtime/match-rooms.js";
@@ -41,7 +43,207 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
     afterAll(async () => {
       await db?.$disconnect();
     });
+    it("moves the prediction window on the first delivery, even a wide", async () => {
+      const { matchId, state, ball } = await fixture();
 
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      async function readWindow() {
+        const match = await db.match.findUniqueOrThrow({
+          where: { id: matchId }
+        });
+
+        return getPredictionWindow(db, match);
+      }
+
+      const key = {
+        cycleId: 1,
+        innings: 1
+      };
+
+      expect(await readWindow()).toEqual({
+        ...key,
+        over: 1
+      });
+
+      const wide = await persistDelivery(db, state, {
+        ...ball,
+        extraType: "wide",
+        isLegal: false,
+        batRuns: 0,
+        extras: 1
+      });
+
+      expect(wide.next.legalBalls).toBe(0);
+
+      expect(await readWindow()).toEqual({
+        ...key,
+        over: 2
+      });
+
+      let next = wide.next;
+
+      for (let i = 0; i < 6; i++) {
+        next = (await persistDelivery(db, next, ball)).next;
+      }
+
+      expect(await readWindow()).toEqual({
+        ...key,
+        over: 2
+      });
+
+      await persistDelivery(db, next, ball);
+
+      expect(await readWindow()).toEqual({
+        ...key,
+        over: 3
+      });
+    });
+        it("accepts an early pick and rejects a second fan after a wide", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const createFan = () =>
+        db.user.create({
+          data: {
+            email: `${randomUUID()}@example.com`,
+            name: "Test fan",
+            passwordHash: "unused-in-this-test"
+          }
+        });
+
+      const early = await createFan();
+      const late = await createFan();
+
+      const pick = {
+        innings: 1,
+        over: 1,
+        bucket: "6-10"
+      } as const;
+
+      await submitPrediction(db, matchId, early.id, pick);
+
+      await persistDelivery(db, state, {
+        ...ball,
+        extraType: "wide",
+        isLegal: false,
+        batRuns: 0,
+        extras: 1
+      });
+
+      await expect(
+        submitPrediction(db, matchId, late.id, pick)
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        code: "PREDICTION_LOCKED"
+      });
+
+      const saved = await db.prediction.findMany({
+        where: { matchId },
+        select: {
+          userId: true,
+          over: true,
+          bucket: true
+        }
+      });
+
+      expect(saved).toEqual([
+        {
+          userId: early.id,
+          over: 1,
+          bucket: "medium"
+        }
+      ]);
+    });
+
+        it("saves only one of two simultaneous picks by the same fan", async () => {
+      const { matchId } = await fixture();
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const { body } = await request(app)
+        .post("/api/auth/signup")
+        .send({
+          name: "Prediction Test",
+          email: `pick-${randomUUID()}@example.test`,
+          password: randomUUID()
+        })
+        .expect(201);
+
+      const path = `/api/matches/${matchId}/predictions`;
+
+      const post = (bucket: string) =>
+        request(app)
+          .post(path)
+          .set("Authorization", `Bearer ${body.token}`)
+          .send({
+            innings: 1,
+            over: 1,
+            bucket
+          });
+
+      await request(app).post(path).expect(401);
+
+      await post("5-10").expect(400);
+
+      const responses = await Promise.all([
+        post("0-5"),
+        post("11+")
+      ]);
+
+      expect(
+        responses.map(r => r.status).sort()
+      ).toEqual([201, 409]);
+
+      const winner = responses.find(r => r.status === 201);
+
+      const loser = responses.find(r => r.status === 409);
+
+      expect(loser?.body.error.code).toBe(
+        "DUPLICATE_PREDICTION"
+      );
+
+      const bucket = winner?.body.prediction.bucket;
+
+      expect(["0-5", "11+"]).toContain(bucket);
+
+      const rows = await db.prediction.findMany({
+        where: { matchId },
+        select: {
+          userId: true,
+          bucket: true
+        }
+      });
+
+      expect(rows).toEqual([
+        {
+          userId: body.user.id,
+          bucket: bucket === "0-5" ? "low" : "high"
+        }
+      ]);
+    }, 15000);
     async function fixture() {
       const matchId = randomUUID();
       const strikerId = randomUUID();
