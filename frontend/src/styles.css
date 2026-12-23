@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #080f1d;
+  --color-surface: #101e32;
+  --color-line: #2a3c53;
+  --color-ink: #f5f8ff;
+  --color-muted: #aec0d5;
+  --color-accent: #52efb3;
+
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+
+  --spacing-gutter: clamp(1rem, 4vw, 2rem);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink;
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+}
+
+@layer components {
+  .page-shell {
+    @apply mx-auto max-w-3xl px-gutter;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-line bg-surface p-gutter;
+  }
+
+  .eyebrow {
+    @apply text-xs font-bold uppercase tracking-widest text-accent;
+  }
+
+  .score {
+    @apply font-bold tracking-tight tabular-nums;
+    font-size: clamp(3rem, 10vw, 4.5rem);
+    line-height: 1.1;
+  }
+}
