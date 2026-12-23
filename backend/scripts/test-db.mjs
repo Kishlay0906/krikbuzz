@@ -39,13 +39,20 @@ try {
       stdio: "inherit"
     });
 
-    execSync(
-      "npx vitest run tests/auth.integration.test.ts tests/user.repository.test.ts tests/delivery.integration.test.ts",
-      {
+    if (process.argv.includes("--restart")) {
+      execSync("node scripts/test-restart.mjs", {
         env,
         stdio: "inherit"
-      }
-    );
+      });
+    } else {
+      execSync(
+        "npx vitest run tests/auth.integration.test.ts tests/user.repository.test.ts tests/delivery.integration.test.ts",
+        {
+          env,
+          stdio: "inherit"
+        }
+      );
+    }
   } finally {
     await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
 

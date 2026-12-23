@@ -572,7 +572,104 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
         .get("/api/matches/missing/scorecard")
         .expect(404);
     });
-    
+        it("allows only an admin to simulate one delivery", async () => {
+      const { matchId } = await fixture();
+
+      await db.player.createMany({
+        data: (["home", "away"] as const).flatMap(side =>
+          Array.from({ length: 11 }, (_, i) => ({
+            matchId,
+            side,
+            name: side + i,
+            battingOrder: i + 1
+          }))
+        ),
+        skipDuplicates: true
+      });
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const path = `/api/matches/${matchId}/simulate`;
+
+      const count = () =>
+        db.delivery.count({
+          where: { matchId }
+        });
+
+      await request(app)
+        .post(path)
+        .expect(401);
+
+      await request(app)
+        .post(path)
+        .set("Authorization", "Bearer invalid")
+        .expect(401);
+
+      const { body } = await request(app)
+        .post("/api/auth/signup")
+        .send({
+          name: "Simulator Test",
+          email: `sim-${randomUUID()}@example.test`,
+          password: randomUUID()
+        })
+        .expect(201);
+
+      const post = (url = path) =>
+        request(app)
+          .post(url)
+          .set("Authorization", `Bearer ${body.token}`);
+
+      await post()
+        .send({ role: "admin" })
+        .expect(403);
+
+      expect(await count()).toBe(0);
+
+      const where = { id: body.user.id };
+
+      await db.user.update({
+        where,
+        data: { role: "admin" }
+      });
+
+      await post("/api/matches/missing/simulate")
+        .expect(404);
+
+      const result = await post().expect(200);
+
+      expect(result.body.ball).toMatchObject({
+        type: "ball",
+        matchId,
+        seq: 1
+      });
+
+      expect(await count()).toBe(1);
+
+      const replay = await request(app)
+        .get(`/api/matches/${matchId}/balls?since=0`)
+        .expect(200);
+
+      expect(replay.body.balls).toEqual([
+        result.body.ball
+      ]);
+
+      await db.user.update({
+        where,
+        data: { role: "fan" }
+      });
+
+      await post().expect(403);
+
+      expect(await count()).toBe(1);
+    }, 15000);
+
     it("rejects invalid cursors and unknown matches", async () => {
       const path = "/api/matches/missing/balls";
 
