@@ -94,7 +94,7 @@ krikbuzz/
 ## Development Roadmap
 
 - [x] Phase 01 - Repository and environment setup
-- [ ] Phase 02 - Backend foundation and API contract
+- [x] Phase 02 - Backend foundation and API contract
 - [ ] Phase 03 - Database design and persistence
 - [ ] Phase 04 - Authentication and authorization
 - [ ] Phase 05 - Cricket scoring engine
@@ -117,6 +117,15 @@ krikbuzz/
 - Ensure AI processing does not delay live match updates.
 - Generate statistical answers from verified match records.
 - Maintain persistent and recoverable application state.
+
+## Documentation
+
+- [API Contract](docs/api-contract.md)
+
+## Start the Backend
+
+```bash
+npm run dev -w backend
 
 ## Local Development Setup
 
