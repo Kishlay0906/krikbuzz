@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyBall } from "../src/modules/cricket/apply-ball.js";
+import {
+  applyBall,
+  playDelivery
+} from "../src/modules/cricket/apply-ball.js";
 import type {
   BatRuns,
   CricketState,
@@ -404,6 +407,139 @@ describe("over completion", () => {
       legalBalls: 18,
       strikerId: null,
       nonStrikerId: "h2"
+    });
+  });
+});
+
+describe("innings transitions", () => {
+  const finalBall: CricketState = {
+    ...start,
+    status: "live",
+    runs: 48,
+    wickets: 2,
+    legalBalls: 29,
+    lastSeq: 32,
+    strikerId: "h3",
+    nonStrikerId: "h4"
+  };
+
+  const wide: Delivery = {
+    bowlerId: "a1",
+    extraType: "wide",
+    isLegal: false,
+    batRuns: 0,
+    extras: 1,
+    wicket: false
+  };
+
+  it("counts the last four before setting the target", () => {
+    const { scored, next } = playDelivery(finalBall, delivery(4));
+
+    expect(scored).toMatchObject({
+      innings: 1,
+      runs: 52,
+      wickets: 2,
+      legalBalls: 30,
+      lastSeq: 33
+    });
+
+    expect(next).toMatchObject({
+      innings: 2,
+      target: 53,
+      battingSide: "away",
+      strikerId: "a1",
+      nonStrikerId: "a2",
+      runs: 0,
+      wickets: 0,
+      legalBalls: 0,
+      lastSeq: 33,
+      status: "live"
+    });
+  });
+
+  it("keeps the first innings open after a wide at 4.5", () => {
+    expect(playDelivery(finalBall, wide).next).toMatchObject({
+      innings: 1,
+      runs: 49,
+      legalBalls: 29,
+      lastSeq: 33,
+      target: null
+    });
+  });
+
+  it("starts the chase after an early tenth wicket", () => {
+    const lastPair: CricketState = {
+      ...finalBall,
+      wickets: 9,
+      legalBalls: 20,
+      strikerId: "h11"
+    };
+
+    const { scored, next } = playDelivery(lastPair, {
+      bowlerId: "a1",
+      extraType: "none",
+      isLegal: true,
+      batRuns: 0,
+      extras: 0,
+      wicket: true
+    });
+
+    expect(scored.wickets).toBe(10);
+
+    expect(next).toMatchObject({
+      innings: 2,
+      target: 49,
+      wickets: 0
+    });
+  });
+
+  it("ends a chase on a winning wide and rejects another ball", () => {
+    const chase = playDelivery(finalBall, delivery(4)).next;
+
+    const tied = {
+      ...chase,
+      runs: 52,
+      legalBalls: 24,
+      lastSeq: 57
+    };
+
+    const { next } = playDelivery(tied, {
+      ...wide,
+      bowlerId: "h1"
+    });
+
+    expect(next).toMatchObject({
+      status: "completed",
+      innings: 2,
+      runs: 53,
+      legalBalls: 24,
+      lastSeq: 58
+    });
+
+    expect(() => playDelivery(next, delivery(0))).toThrow(
+      "completed match"
+    );
+  });
+
+  it("ends the second innings when the overs run out", () => {
+    const chase = playDelivery(finalBall, delivery(4)).next;
+
+    const last = {
+      ...chase,
+      runs: 50,
+      legalBalls: 29,
+      lastSeq: 62
+    };
+
+    const { next } = playDelivery(last, {
+      ...delivery(0),
+      bowlerId: "h1"
+    });
+
+    expect(next).toMatchObject({
+      status: "completed",
+      innings: 2,
+      runs: 50
     });
   });
 });
