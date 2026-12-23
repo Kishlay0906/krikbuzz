@@ -185,6 +185,9 @@ Rankings update after completed overs are scored.
 
 Rules:
 
+- Messages must contain visible text, numbers, punctuation or symbols.
+- Messages are limited to 500 Unicode code points after trimming.
+- Invalid message bodies return HTTP 400.
 - Maximum five messages per user in a rolling ten-second window.
 - Exceeding the limit returns HTTP 429.
 - Abusive content returns HTTP 422.
