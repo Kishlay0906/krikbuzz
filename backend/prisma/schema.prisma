@@ -180,3 +180,36 @@ model ChatMessage {
   @@index([userId, createdAt])
   @@map("chat_messages")
 }
+
+enum JobType {
+  commentary
+  scoreOver
+  inningsSummary
+}
+
+enum JobStatus {
+  pending
+  running
+  succeeded
+  failed
+}
+
+model BackgroundJob {
+  jobKey      String    @id @map("job_key")
+  type        JobType
+  status      JobStatus @default(pending)
+  payload     Json
+  result      Json?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3) @map("max_attempts")
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  leaseUntil  DateTime? @map("lease_until") @db.Timestamptz(3)
+  leaseToken  String?   @map("lease_token") @db.Uuid
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+  @@index([status, leaseUntil])
+  @@map("background_jobs")
+}
