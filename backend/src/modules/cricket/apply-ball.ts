@@ -1,6 +1,6 @@
 import type { CricketState, Delivery } from "./cricket.types.js";
 
-function isInningsOver(state: CricketState): boolean {
+export function isInningsOver(state: CricketState): boolean {
   return (
     state.wickets >= 10 ||
     state.legalBalls >= state.oversPerInnings * 6 ||

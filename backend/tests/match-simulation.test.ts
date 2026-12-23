@@ -1,3 +1,4 @@
+import { generateDelivery } from "../src/modules/cricket/generate-delivery.js";
 import { describe, expect, it } from "vitest";
 import { playDelivery } from "../src/modules/cricket/apply-ball.js";
 import type {
@@ -144,5 +145,78 @@ describe("complete match simulation", () => {
     });
 
     expect(() => play(state, 0)).toThrow("completed match");
+  });
+});
+
+describe("seeded delivery generation", () => {
+  it("repeats the same delivery when a simulation retries", () => {
+    const ball = generateDelivery(start, "match-1");
+
+    expect(ball).toMatchObject({
+      bowlerId: "a7",
+      extraType: "wide",
+      isLegal: false,
+      extras: 1
+    });
+
+    expect(generateDelivery({ ...start }, "match-1")).toEqual(ball);
+  });
+
+  it("keeps the bowler after a wide and changes after six legal balls", () => {
+    let state: CricketState = start;
+
+    for (let i = 0; i < 7; i++) {
+      const ball = generateDelivery(state, "match-1");
+
+      expect(ball.bowlerId).toBe("a7");
+
+      state = playDelivery(state, ball).next;
+    }
+
+    expect(state).toMatchObject({
+      lastSeq: 7,
+      legalBalls: 6,
+      wickets: 1
+    });
+
+    expect(generateDelivery(state, "match-1").bowlerId).toBe("a8");
+  });
+
+  it("plays a complete seeded match and stops", () => {
+    let state: CricketState = start;
+
+    for (
+      let i = 0;
+      i < 100 && state.status !== "completed";
+      i++
+    ) {
+      const ball = generateDelivery(state, "demo");
+
+      const fielding =
+        state.battingSide === "home" ? "away" : "home";
+
+      expect(state.lineups[fielding]).toContain(ball.bowlerId);
+
+      const { scored, next } = playDelivery(state, ball);
+
+      expect(scored.lastSeq).toBe(state.lastSeq + 1);
+
+      expect(scored.legalBalls).toBe(
+        state.legalBalls + Number(ball.isLegal)
+      );
+
+      state = next;
+    }
+
+    expect(state).toMatchObject({
+      innings: 2,
+      status: "completed"
+    });
+
+    expect(getMatchResult(state)).not.toBeNull();
+
+    expect(() => generateDelivery(state, "demo")).toThrow(
+      "innings ends"
+    );
   });
 });
