@@ -39,7 +39,12 @@ try {
       stdio: "inherit"
     });
 
-    if (process.argv.includes("--restart")) {
+        if (process.argv.includes("--reconnect")) {
+      execSync("node scripts/test-reconnect.mjs", {
+        env,
+        stdio: "inherit"
+      });
+    } else if (process.argv.includes("--restart")) {
       execSync("node scripts/test-restart.mjs", {
         env,
         stdio: "inherit"
