@@ -25,3 +25,56 @@ model User {
 
   @@map("users")
 }
+
+enum MatchStatus {
+  scheduled
+  live
+  completed
+}
+
+enum TeamSide {
+  home
+  away
+}
+
+model Match {
+  id              String      @id
+  homeTeam        String      @map("home_team")
+  awayTeam        String      @map("away_team")
+  oversPerInnings Int         @map("overs_per_innings")
+  status          MatchStatus @default(scheduled)
+  cycleId         Int         @default(1) @map("cycle_id")
+  lastSeq         Int         @default(0) @map("last_seq")
+  innings         Int         @default(1)
+  battingSide     TeamSide    @default(home) @map("batting_side")
+  runs            Int         @default(0)
+  wickets         Int         @default(0)
+  legalBalls      Int         @default(0) @map("legal_balls")
+  target          Int?
+  strikerId       String?     @map("striker_id") @db.Uuid
+  nonStrikerId    String?     @map("non_striker_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  players    Player[] @relation("Squad")
+  striker    Player?  @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  nonStriker Player?  @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("matches")
+}
+
+model Player {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matchId      String   @map("match_id")
+  name         String
+  side         TeamSide
+  battingOrder Int      @map("batting_order")
+
+  match        Match   @relation("Squad", fields: [matchId], references: [id], onDelete: Cascade)
+  strikerIn    Match[] @relation("Striker")
+  nonStrikerIn Match[] @relation("NonStriker")
+
+  @@unique([matchId, id])
+  @@unique([matchId, side, battingOrder])
+  @@map("players")
+}
