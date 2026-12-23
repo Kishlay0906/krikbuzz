@@ -10,11 +10,10 @@ if (existsSync(envFile)) {
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
-
   migrations: {
-    path: "prisma/migrations"
+    path: "prisma/migrations",
+    seed: "node --import tsx src/scripts/seed-demo.ts"
   },
-
   datasource: {
     url: env("DATABASE_URL")
   }
