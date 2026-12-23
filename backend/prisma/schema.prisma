@@ -140,6 +140,7 @@ model Delivery {
 
   @@id([matchId, seq])
   @@index([matchId, cycleId, innings, over, seq])
+  @@index([matchId, cycleId, innings, batterId], map: "deliveries_batter_idx")
   @@map("deliveries")
 }
 
@@ -163,6 +164,7 @@ model Prediction {
   overRecord Over @relation(fields: [matchId, cycleId, innings, over], references: [matchId, cycleId, innings, number], onDelete: Cascade)
 
   @@id([matchId, cycleId, innings, over, userId])
+  @@index([matchId, cycleId, userId], map: "predictions_leaderboard_idx")
   @@map("predictions")
 }
 
