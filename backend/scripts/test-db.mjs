@@ -49,13 +49,15 @@ try {
         env,
         stdio: "inherit"
       });
-    } else {
+       } else {
+      execSync(
+        "npx vitest run tests/jobs.integration.test.ts",
+        { env, stdio: "inherit" }
+      );
+
       execSync(
         "npx vitest run tests/auth.integration.test.ts tests/user.repository.test.ts tests/delivery.integration.test.ts",
-        {
-          env,
-          stdio: "inherit"
-        }
+        { env, stdio: "inherit" }
       );
     }
   } finally {

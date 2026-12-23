@@ -1,4 +1,4 @@
-
+import { startScoringWorker } from "./modules/predictions/settlement.js";
 import { startHeartbeat } from "./realtime/heartbeat.js";
 import { matchRooms } from "./realtime/match-rooms.js";
 import { createServer } from "node:http";
@@ -21,6 +21,7 @@ const hub = new WebSocketServer({
 });
 const stopHeartbeat = startHeartbeat(hub);
 let stopSimulator: (() => Promise<void>) | undefined;
+let stopScoring: (() => Promise<void>) | undefined;
 let closing = false;
 let recovery: Promise<void> | undefined;
 
@@ -128,6 +129,7 @@ server.listen(env.PORT, () => {
   console.log(`Environment: ${env.NODE_ENV}`);
 
   if (!closing && env.NODE_ENV !== "test") {
+    stopScoring = startScoringWorker(db);
     stopSimulator = startSimulator(
       () => simulateDemoBall(db)
     );
@@ -151,9 +153,12 @@ async function shutdown() {
     client.terminate();
   }
   await stopSimulator?.();
+  await stopScoring?.();
   await recovery;
   await db.$disconnect();
 }
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+
+export { server, shutdown };

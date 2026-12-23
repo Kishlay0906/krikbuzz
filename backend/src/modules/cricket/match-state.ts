@@ -1,3 +1,4 @@
+import { enqueueJob } from "../../jobs/job-queue.js";
 import type {
   Prisma,
   PrismaClient
@@ -127,6 +128,19 @@ export async function updateOver(
 
   if (updated.count !== 1) {
     throw new Error("Stale over state");
+  }
+    if (legalBalls === 6) {
+    await enqueueJob(
+      tx,
+      "scoreOver",
+      `score:${matchId}:${cycleId}:${innings}:${number}`,
+      {
+        matchId,
+        cycleId,
+        innings,
+        over: number
+      }
+    );
   }
 
   if (ended) {
