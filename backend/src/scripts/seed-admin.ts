@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import * as argon2 from "argon2";
+import { hashPassword, verifyPassword } from "../modules/auth/password.js";
 import { z } from "zod";
 import { PrismaClient } from "../generated/prisma/client.js";
 
@@ -24,10 +24,7 @@ const prisma = new PrismaClient({
 });
 
 try {
-  const passwordHash = await argon2.hash(password, {
-    type: argon2.argon2id
-  });
-
+const passwordHash = await hashPassword(password);
   const { count } = await prisma.user.createMany({
     data: [
       {
@@ -52,7 +49,7 @@ try {
     throw new Error("This email belongs to a fan. No role was changed.");
   }
 
-  if (!(await argon2.verify(account.passwordHash, password))) {
+ if (!(await verifyPassword(account.passwordHash, password))) {
     throw new Error("Admin password mismatch. No password was changed.");
   }
 
