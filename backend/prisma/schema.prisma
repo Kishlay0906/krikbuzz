@@ -59,6 +59,7 @@ model Match {
   players    Player[] @relation("Squad")
   striker    Player?  @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
   nonStriker Player?  @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  overs      Over[]
 
   @@map("matches")
 }
@@ -70,11 +71,70 @@ model Player {
   side         TeamSide
   battingOrder Int      @map("batting_order")
 
-  match        Match   @relation("Squad", fields: [matchId], references: [id], onDelete: Cascade)
-  strikerIn    Match[] @relation("Striker")
-  nonStrikerIn Match[] @relation("NonStriker")
+  match             Match      @relation("Squad", fields: [matchId], references: [id], onDelete: Cascade)
+  strikerIn         Match[]    @relation("Striker")
+  nonStrikerIn      Match[]    @relation("NonStriker")
+  battingDeliveries Delivery[] @relation("Batter")
+  bowlingDeliveries Delivery[] @relation("Bowler")
 
   @@unique([matchId, id])
   @@unique([matchId, side, battingOrder])
   @@map("players")
+}
+
+enum OverStatus {
+  open
+  started
+  closed
+  voided
+}
+
+enum ExtraType {
+  none
+  wide
+  noBall
+  bye
+  legBye
+}
+
+model Over {
+  matchId    String     @map("match_id")
+  cycleId    Int        @map("cycle_id")
+  innings    Int
+  number     Int        @map("over_number")
+  status     OverStatus @default(open)
+  totalRuns  Int        @default(0) @map("total_runs")
+  legalBalls Int        @default(0) @map("legal_balls")
+
+  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@id([matchId, cycleId, innings, number])
+  @@map("overs")
+}
+
+model Delivery {
+  matchId    String    @map("match_id")
+  seq        Int
+  cycleId    Int       @map("cycle_id")
+  innings    Int
+  over       Int       @map("over_number")
+  batterId   String    @map("batter_id") @db.Uuid
+  bowlerId   String    @map("bowler_id") @db.Uuid
+  batRuns    Int       @map("bat_runs")
+  extras     Int       @default(0)
+  extraType  ExtraType @default(none) @map("extra_type")
+  isLegal    Boolean   @map("is_legal")
+  wicket     Boolean   @default(false)
+  scoreAfter Json      @map("score_after")
+  commentary String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  overRecord Over   @relation(fields: [matchId, cycleId, innings, over], references: [matchId, cycleId, innings, number], onDelete: Cascade)
+  batter     Player @relation("Batter", fields: [matchId, batterId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  bowler     Player @relation("Bowler", fields: [matchId, bowlerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([matchId, seq])
+  @@index([matchId, cycleId, innings, over, seq])
+  @@map("deliveries")
 }
