@@ -1,3 +1,5 @@
+import { readLeaderboard } from "./leaderboard.js";
+import { matchRooms } from "../../realtime/match-rooms.js";
 import { z } from "zod";
 
 import type { PrismaClient } from "../../generated/prisma/client.js";
@@ -74,6 +76,24 @@ export async function settleNextOver(db: PrismaClient) {
   console.log(
     `[scoring] ${job.jobKey} updated=${updated}`
   );
+    if (matchRooms.size(key.matchId) === 0) return;
+
+  try {
+    const board = await readLeaderboard(db, key.matchId);
+
+    if (board.cycleId !== key.cycleId) return;
+
+    matchRooms.publish({
+      type: "leaderboard",
+      ...board
+    });
+  } catch (error) {
+    console.error(
+      "[leaderboard] Broadcast failed",
+      job.jobKey,
+      error
+    );
+  }
 }
 
 export function startScoringWorker(db: PrismaClient) {

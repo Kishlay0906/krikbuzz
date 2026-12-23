@@ -1,3 +1,5 @@
+
+import { matchRooms } from "../../realtime/match-rooms.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { CricketState } from "./cricket.types.js";
 
@@ -51,6 +53,12 @@ export async function restartDemo(
         number: 1
       }
     });
+  });
+    matchRooms.publish({
+    type: "leaderboard",
+    matchId: state.matchId,
+    cycleId: reset.cycleId,
+    leaderboard: []
   });
 
   return {

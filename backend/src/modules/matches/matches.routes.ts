@@ -1,3 +1,5 @@
+
+import { readLeaderboard } from "../predictions/leaderboard.js";
 import { validateBody } from "../../middleware/validate.js";
 import { predictionSchema } from "../predictions/prediction.schema.js";
 import { submitPrediction } from "../predictions/prediction.service.js";
@@ -174,5 +176,14 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
       res.status(201).json({ prediction });
     }
   );
+
+    router.get("/:id/leaderboard", async (req, res) => {
+    const result = await readLeaderboard(
+      getDb(),
+      req.params.id
+    );
+
+    res.set("Cache-Control", "no-store").json(result);
+  });
   return router;
 }

@@ -1,3 +1,4 @@
+import { settleNextOver } from "../src/modules/predictions/settlement.js";
 import { submitPrediction } from "../src/modules/predictions/prediction.service.js";
 import { getPredictionWindow } from "../src/modules/predictions/prediction-window.js";
 import { once } from "node:events";
@@ -244,6 +245,365 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
         }
       ]);
     }, 15000);
+        it("ranks settled predictions across innings in the current cycle", async () => {
+      const { matchId } = await fixture();
+
+      const path = `/api/matches/${matchId}/leaderboard`;
+
+      await request(app)
+        .get("/api/matches/missing/leaderboard")
+        .expect(404);
+
+      await request(app).get(path).expect(200, {
+        matchId,
+        cycleId: 1,
+        leaderboard: []
+      });
+
+      const a = randomUUID();
+      const b = randomUUID();
+      const c = randomUUID();
+      const d = randomUUID();
+
+      await db.user.createMany({
+        data: [a, b, c, d].map((id, i) => ({
+          id,
+          name: `Fan ${i + 1}`,
+          email: `${id}@example.test`,
+          passwordHash: "unused-in-this-test"
+        }))
+      });
+
+      await db.match.update({
+        where: { id: matchId },
+        data: { cycleId: 2 }
+      });
+
+      const closed = {
+        matchId,
+        number: 1,
+        status: "closed",
+        legalBalls: 6
+      } as const;
+
+      await db.over.createMany({
+        data: [
+          { ...closed, cycleId: 1, innings: 1 },
+          { ...closed, cycleId: 2, innings: 1 },
+          { ...closed, cycleId: 2, innings: 2 },
+          {
+            matchId,
+            cycleId: 2,
+            innings: 2,
+            number: 2
+          }
+        ]
+      });
+
+      const pick = {
+        matchId,
+        cycleId: 2,
+        innings: 1,
+        over: 1,
+        bucket: "low"
+      } as const;
+
+      await db.prediction.createMany({
+        data: [
+          {
+            ...pick,
+            userId: c,
+            cycleId: 1,
+            points: 10
+          },
+          {
+            ...pick,
+            userId: a,
+            points: 10
+          },
+          {
+            ...pick,
+            userId: a,
+            innings: 2,
+            bucket: "medium",
+            points: 3
+          },
+          {
+            ...pick,
+            userId: b,
+            bucket: "medium",
+            points: 3
+          },
+          {
+            ...pick,
+            userId: b,
+            innings: 2,
+            points: 10
+          },
+          {
+            ...pick,
+            userId: c,
+            bucket: "high",
+            points: 0
+          },
+          {
+            ...pick,
+            userId: d,
+            innings: 2,
+            over: 2,
+            points: null
+          }
+        ]
+      });
+
+      const res = await request(app)
+        .get(path)
+        .expect(200);
+
+      expect(res.body).toEqual({
+        matchId,
+        cycleId: 2,
+        leaderboard: [
+          {
+            rank: 1,
+            userId: a,
+            name: "Fan 1",
+            points: 13
+          },
+          {
+            rank: 1,
+            userId: b,
+            name: "Fan 2",
+            points: 13
+          },
+          {
+            rank: 3,
+            userId: c,
+            name: "Fan 3",
+            points: 0
+          }
+        ]
+      });
+    });
+        async function predictionFan() {
+      return db.user.create({
+        data: {
+          name: "Test fan",
+          email: `${randomUUID()}@example.test`,
+          passwordHash: "unused-in-test"
+        }
+      });
+    }
+
+    it("blocks a prediction racing the opening wide", async () => {
+      const { matchId, state, ball } = await fixture();
+      const fan = await predictionFan();
+
+      await db.over.create({
+        data: { matchId, cycleId: 1, innings: 1, number: 1 }
+      });
+
+      let delivery: Promise<unknown> | undefined;
+      let pick: Promise<unknown> | undefined;
+
+      await db.$transaction(async tx => {
+        const [lock] = await tx.$queryRaw<{ pid: number }[]>`
+          SELECT pg_backend_pid() AS pid FROM overs
+          WHERE match_id = ${matchId} FOR UPDATE
+        `;
+
+        if (!lock) throw new Error("Missing test over");
+
+        async function waitingOn(pid: number) {
+          return vi.waitFor(async () => {
+            await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+
+            const [row] = await tx.$queryRaw<{ pid: number }[]>`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND ${pid}::int = ANY(pg_blocking_pids(pid))
+            `;
+
+            if (!row) {
+              throw new Error("Expected a blocked transaction");
+            }
+
+            return row.pid;
+          }, { timeout: 2000, interval: 25 });
+        }
+
+        delivery = persistDelivery(db, state, {
+          ...ball,
+          extraType: "wide",
+          batRuns: 0,
+          extras: 1,
+          isLegal: false
+        });
+
+        const writer = await waitingOn(lock.pid);
+
+        pick = submitPrediction(db, matchId, fan.id, {
+          innings: 1,
+          over: 1,
+          bucket: "6-10"
+        }).catch(error => error);
+
+        await waitingOn(writer);
+      });
+
+      await delivery;
+
+      expect(await pick).toMatchObject({
+        statusCode: 409,
+        code: "PREDICTION_LOCKED"
+      });
+
+      expect(
+        await db.prediction.count({ where: { matchId } })
+      ).toBe(0);
+    }, 15000);
+
+    it.each([
+      { total: 5, runs: [4, 0], points: [10, 3, 0] },
+      { total: 6, runs: [4, 1], points: [3, 10, 3] },
+      { total: 10, runs: [6, 3], points: [3, 10, 3] },
+      { total: 11, runs: [6, 4], points: [0, 3, 10] }
+    ] as const)(
+      "settles $total runs including a wide exactly once",
+      async row => {
+        const { matchId, state, ball } = await fixture();
+
+        await db.over.create({
+          data: { matchId, cycleId: 1, innings: 1, number: 1 }
+        });
+
+        const ids: string[] = [];
+
+        for (const bucket of ["0-5", "6-10", "11+"] as const) {
+          const fan = await predictionFan();
+
+          ids.push(fan.id);
+
+          await submitPrediction(db, matchId, fan.id, {
+            innings: 1,
+            over: 1,
+            bucket
+          });
+        }
+
+        const where = {
+          jobKey: `score:${matchId}:1:1:1`
+        };
+
+        let next = (await persistDelivery(db, state, {
+          ...ball,
+          extraType: "wide",
+          batRuns: 0,
+          extras: 1,
+          isLegal: false
+        })).next;
+
+        for (const batRuns of [...row.runs, 0, 0, 0] as const) {
+          next = (
+            await persistDelivery(db, next, { ...ball, batRuns })
+          ).next;
+        }
+
+        expect(
+          await db.backgroundJob.count({ where })
+        ).toBe(0);
+
+        await persistDelivery(db, next, {
+          ...ball,
+          batRuns: 0
+        });
+
+        const queued = await db.backgroundJob.findUniqueOrThrow({
+          where
+        });
+
+        expect(queued).toMatchObject({
+          status: "pending",
+          attempts: 0
+        });
+
+        for (const attempts of [1, 2]) {
+          await db.backgroundJob.update({
+            where,
+            data: {
+              status: "pending",
+              availableAt: new Date(0)
+            }
+          });
+
+          await settleNextOver(db);
+
+          const job = await db.backgroundJob.findUniqueOrThrow({
+            where
+          });
+
+          expect(job).toMatchObject({
+            status: "succeeded",
+            attempts
+          });
+
+          const picks = await db.prediction.findMany({
+            where: { matchId }
+          });
+
+          expect(
+            ids.map(id => picks.find(p => p.userId === id)?.points)
+          ).toEqual(row.points);
+        }
+      }
+    );
+
+    it("leaves a partial final over unscored", async () => {
+      const { matchId, state, ball } = await fixture();
+      const fan = await predictionFan();
+
+      const chase = {
+        innings: 2,
+        status: "live",
+        target: 1
+      } as const;
+
+      await db.match.update({
+        where: { id: matchId },
+        data: chase
+      });
+
+      await db.over.create({
+        data: { matchId, cycleId: 1, innings: 2, number: 1 }
+      });
+
+      await submitPrediction(db, matchId, fan.id, {
+        innings: 2,
+        over: 1,
+        bucket: "0-5"
+      });
+
+      await persistDelivery(db, {
+        ...state,
+        ...chase
+      }, ball);
+
+      const pick = await db.prediction.findFirstOrThrow({
+        where: { matchId },
+        include: { overRecord: true }
+      });
+
+      expect(pick.points).toBeNull();
+      expect(pick.overRecord.status).toBe("voided");
+
+      expect(
+        await db.backgroundJob.count({
+          where: {
+            jobKey: `score:${matchId}:1:2:1`
+          }
+        })
+      ).toBe(0);
+    });
     async function fixture() {
       const matchId = randomUUID();
       const strikerId = randomUUID();
