@@ -1,3 +1,4 @@
+import { requireAuth } from "../../middleware/require-auth.js";
 import { Router } from "express";
 import { validateBody } from "../../middleware/validate.js";
 import {
@@ -35,4 +36,21 @@ authRouter.post("/login", validateBody(loginSchema), async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+authRouter.get("/me", requireAuth, (req, res) => {
+  if (!req.user) {
+    throw new Error("Expected requireAuth to set req.user.");
+  }
+
+  const { id, name, email, role } = req.user;
+
+  res.status(200).set("Cache-Control", "no-store").json({
+    user: {
+      id,
+      name,
+      email,
+      role
+    }
+  });
 });
