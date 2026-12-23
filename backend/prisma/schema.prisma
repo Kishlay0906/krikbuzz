@@ -15,13 +15,15 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String   @unique
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String        @unique
   name         String
-  passwordHash String   @map("password_hash")
-  role         Role     @default(fan)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  passwordHash String        @map("password_hash")
+  role         Role          @default(fan)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
 
   @@map("users")
 }
@@ -56,10 +58,11 @@ model Match {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  players    Player[] @relation("Squad")
-  striker    Player?  @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
-  nonStriker Player?  @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
-  overs      Over[]
+  players      Player[]      @relation("Squad")
+  striker      Player?       @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  nonStriker   Player?       @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  overs        Over[]
+  chatMessages ChatMessage[]
 
   @@map("matches")
 }
@@ -106,8 +109,9 @@ model Over {
   totalRuns  Int        @default(0) @map("total_runs")
   legalBalls Int        @default(0) @map("legal_balls")
 
-  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  deliveries Delivery[]
+  match       Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  deliveries  Delivery[]
+  predictions Prediction[]
 
   @@id([matchId, cycleId, innings, number])
   @@map("overs")
@@ -137,4 +141,42 @@ model Delivery {
   @@id([matchId, seq])
   @@index([matchId, cycleId, innings, over, seq])
   @@map("deliveries")
+}
+
+enum RunBucket {
+  low    @map("0-5")
+  medium @map("6-10")
+  high   @map("11+")
+}
+
+model Prediction {
+  matchId   String    @map("match_id")
+  cycleId   Int       @map("cycle_id")
+  innings   Int
+  over      Int       @map("over_number")
+  userId    String    @map("user_id") @db.Uuid
+  bucket    RunBucket
+  points    Int?      @db.SmallInt
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  overRecord Over @relation(fields: [matchId, cycleId, innings, over], references: [matchId, cycleId, innings, number], onDelete: Cascade)
+
+  @@id([matchId, cycleId, innings, over, userId])
+  @@map("predictions")
+}
+
+model ChatMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matchId   String   @map("match_id")
+  userId    String   @map("user_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([matchId, createdAt, id])
+  @@index([userId, createdAt])
+  @@map("chat_messages")
 }
