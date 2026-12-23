@@ -66,3 +66,6 @@ temp/
 .eslintcache
 *.tmp
 *.bak
+
+# Prisma generated client
+backend/src/generated/prisma/
