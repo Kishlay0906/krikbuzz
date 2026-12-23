@@ -1,4 +1,5 @@
-
+import { once } from "node:events";
+import { WebSocket, WebSocketServer } from "ws";
 import { matchRooms } from "../src/realtime/match-rooms.js";
 import { simulateDemoBall } from "../src/modules/cricket/simulator.js";
 import { playDelivery } from "../src/modules/cricket/apply-ball.js";
@@ -186,7 +187,104 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
         publish.mockRestore();
       }
     });
+    it("recovers a skipped broadcast and a missing final ball", async () => {
+      const { matchId, state, ball } = await fixture();
 
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const hub = new WebSocketServer({
+        host: "127.0.0.1",
+        port: 0
+      });
+
+      await once(hub, "listening");
+
+      const publish = vi.spyOn(matchRooms, "publish");
+
+      try {
+        const address = hub.address();
+
+        if (!address || typeof address === "string") {
+          throw new Error("Missing port");
+        }
+
+        const incoming = once(hub, "connection");
+
+        const fan = new WebSocket(
+          `ws://127.0.0.1:${address.port}`
+        );
+
+        const received: number[] = [];
+
+        fan.on("message", data => {
+          received.push(
+            JSON.parse(data.toString()).seq
+          );
+        });
+
+        await once(fan, "open");
+
+        const [peer] = await incoming;
+
+        await matchRooms.joinWithReplay(
+          db,
+          matchId,
+          peer,
+          0
+        );
+
+        publish.mockImplementationOnce(() => undefined);
+
+        const first = await persistDelivery(
+          db,
+          state,
+          ball
+        );
+
+        const second = await persistDelivery(
+          db,
+          first.next,
+          ball
+        );
+
+        await matchRooms.recoverMissed(db);
+
+        publish.mockImplementationOnce(() => undefined);
+
+        await persistDelivery(
+          db,
+          second.next,
+          ball
+        );
+
+        await matchRooms.recoverMissed(db);
+
+        await matchRooms.recoverMissed(db);
+
+        const closed = once(fan, "close");
+
+        peer.close();
+
+        await closed;
+
+        expect(received).toEqual([1, 2, 3]);
+      } finally {
+        publish.mockRestore();
+
+        for (const client of hub.clients) {
+          client.terminate();
+        }
+
+        hub.close();
+      }
+    });
     it("rolls back the score if the over is missing", async () => {
       const { matchId, state, ball } = await fixture();
 

@@ -1,3 +1,5 @@
+
+import { startHeartbeat } from "./realtime/heartbeat.js";
 import { matchRooms } from "./realtime/match-rooms.js";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
@@ -17,10 +19,25 @@ const hub = new WebSocketServer({
   maxPayload: 16 * 1024,
   perMessageDeflate: false
 });
-
+const stopHeartbeat = startHeartbeat(hub);
 let stopSimulator: (() => Promise<void>) | undefined;
 let closing = false;
+let recovery: Promise<void> | undefined;
 
+const recoveryTimer = setInterval(() => {
+  if (closing || recovery) return;
+
+  recovery = matchRooms
+    .recoverMissed(db)
+    .catch(error => {
+      console.error("[ws] Recovery failed", error);
+    })
+    .finally(() => {
+      recovery = undefined;
+    });
+}, 500);
+
+recoveryTimer.unref();
 server.on("upgrade", async (request, socket, head) => {
   socket.on("error", () => socket.destroy());
 
@@ -122,14 +139,19 @@ async function shutdown() {
 
   closing = true;
 
+     clearInterval(recoveryTimer);
+
+  stopHeartbeat();
+
   server.close();
+
   hub.close();
 
   for (const client of hub.clients) {
     client.terminate();
   }
-
   await stopSimulator?.();
+  await recovery;
   await db.$disconnect();
 }
 

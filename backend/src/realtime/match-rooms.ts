@@ -6,6 +6,7 @@ type Progress = {
   sent: number;
   through: number;
   replaying: boolean;
+  pending: Map<number, string>;
 };
 
 export class MatchRooms {
@@ -22,18 +23,15 @@ export class MatchRooms {
   }
 
   join(matchId: string, client: WebSocket) {
-    const room =
-      this.rooms.get(matchId) ?? new Set<WebSocket>();
+    const room = this.rooms.get(matchId) ?? new Set<WebSocket>();
 
     if (room.has(client)) return;
 
     room.add(client);
-
     this.rooms.set(matchId, room);
 
     client.once("close", () => {
       this.progress.delete(client);
-
       room.delete(client);
 
       if (room.size === 0) {
@@ -51,11 +49,11 @@ export class MatchRooms {
     const state: Progress = {
       sent: since,
       through: since,
-      replaying: true
+      replaying: true,
+      pending: new Map()
     };
 
     this.progress.set(client, state);
-
     this.join(matchId, client);
 
     const match = await db.match.findUniqueOrThrow({
@@ -63,18 +61,40 @@ export class MatchRooms {
       select: { lastSeq: true }
     });
 
-    state.through = Math.max(
-      state.through,
-      match.lastSeq
-    );
+    state.through = Math.max(state.through, match.lastSeq);
+
+    async function sendOne(seq: number, message: string) {
+      if (seq !== state.sent + 1) {
+        throw new Error("Sequence gap");
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        client.send(message, error => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+
+      state.sent = seq;
+      state.pending.delete(seq);
+    }
 
     while (state.sent < state.through) {
       if (client.readyState !== WebSocket.OPEN) return;
 
-      const end = Math.min(
-        state.sent + 100,
-        state.through
-      );
+      const next = state.sent + 1;
+      const buffered = state.pending.get(next);
+
+      if (buffered !== undefined) {
+        await sendOne(next, buffered);
+        continue;
+      }
+
+      let end = Math.min(state.sent + 100, state.through);
+
+      for (const seq of state.pending.keys()) {
+        end = Math.min(end, seq - 1);
+      }
 
       const balls = await readBallsSince(
         db,
@@ -90,24 +110,62 @@ export class MatchRooms {
       for (const ball of balls) {
         if (client.readyState !== WebSocket.OPEN) return;
 
-        if (ball.seq !== state.sent + 1) {
-          throw new Error("Sequence gap");
-        }
-
-        await new Promise<void>((resolve, reject) => {
-          client.send(JSON.stringify(ball), error => {
-            if (error) reject(error);
-            else resolve();
-          });
-        });
-
-        state.sent = ball.seq;
+        await sendOne(ball.seq, JSON.stringify(ball));
       }
     }
 
     state.replaying = false;
   }
+  async recoverMissed(db: PrismaClient) {
+    if (this.rooms.size === 0) return;
 
+    const matches = await db.match.findMany({
+      where: {
+        id: {
+          in: [...this.rooms.keys()]
+        }
+      },
+      select: {
+        id: true,
+        lastSeq: true
+      }
+    });
+
+    for (const { id, lastSeq } of matches) {
+      const room = this.rooms.get(id);
+
+      if (!room) continue;
+
+      let since = lastSeq;
+
+      for (const client of room) {
+        const state = this.progress.get(client);
+
+        if (
+          client.readyState === WebSocket.OPEN &&
+          state &&
+          !state.replaying
+        ) {
+          since = Math.min(since, state.sent);
+        }
+      }
+
+      if (since === lastSeq) continue;
+
+      const end = Math.min(since + 100, lastSeq);
+
+      const missing = await readBallsSince(
+        db,
+        id,
+        since,
+        end
+      );
+
+      for (const ball of missing) {
+        this.publish(ball);
+      }
+    }
+  }
   publish<
     T extends {
       matchId: string;
@@ -130,10 +188,19 @@ export class MatchRooms {
         event.type === "ball" ? event.seq : undefined;
 
       if (state && seq !== undefined) {
-        if (seq <= state.sent) continue;
+                if (seq <= state.sent) continue;
+
+        if (!state.replaying && seq !== state.sent + 1) {
+          continue;
+        }
 
         if (state.replaying) {
           state.through = Math.max(state.through, seq);
+
+          if (state.pending.size < 100 && !state.pending.has(seq)) {
+            state.pending.set(seq, message);
+          }
+
           continue;
         }
       }
