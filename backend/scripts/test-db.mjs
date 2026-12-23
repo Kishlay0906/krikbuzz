@@ -56,7 +56,7 @@ try {
       );
 
       execSync(
-        "npx vitest run tests/auth.integration.test.ts tests/user.repository.test.ts tests/delivery.integration.test.ts",
+        "npx vitest run tests/auth.integration.test.ts tests/user.repository.test.ts tests/delivery.integration.test.ts tests/chat.integration.test.ts",
         { env, stdio: "inherit" }
       );
     }

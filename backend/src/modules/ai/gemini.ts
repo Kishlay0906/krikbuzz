@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 
@@ -23,7 +24,11 @@ const replySchema = z.object({
 
 export async function geminiText(
   input: string,
-  timeoutMs = 10_000
+  timeoutMs = 10_000,
+  options?: {
+    instruction: string;
+    schema: Record<string, unknown>;
+  }
 ) {
   const key = env.GEMINI_API_KEY?.trim();
 
@@ -31,7 +36,9 @@ export async function geminiText(
     throw new Error("GEMINI_API_KEY is missing");
   }
 
-  const response = await fetch(endpoint, {
+  const signal = AbortSignal.timeout(timeoutMs);
+
+  const request = () => fetch(endpoint, {
     method: "POST",
 
     headers: {
@@ -43,13 +50,47 @@ export async function geminiText(
     body: JSON.stringify({
       model,
       input,
-      store: false
+      store: false,
+
+      system_instruction: options?.instruction,
+
+      response_format: options
+        ? {
+            type: "text",
+            mime_type: "application/json",
+            schema: options.schema
+          }
+        : undefined
     }),
 
-    signal: AbortSignal.timeout(timeoutMs)
+    signal
   });
 
+  let response = await request();
+
+  if (response.status === 503) {
+    const retryAfter = response.headers.get("Retry-After");
+
+    const delay = retryAfter === null
+      ? 800
+      : Number(retryAfter) * 1000;
+
+    if (delay >= 0 && delay <= 2000) {
+      await response.body?.cancel();
+
+      await wait(
+        delay + Math.random() * 200,
+        undefined,
+        { signal }
+      );
+
+      response = await request();
+    }
+  }
+
   if (!response.ok) {
+    await response.body?.cancel();
+
     throw new Error(
       `Gemini returned HTTP ${response.status}`
     );

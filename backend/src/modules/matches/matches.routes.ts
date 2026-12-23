@@ -1,3 +1,6 @@
+import { matchRooms } from "../../realtime/match-rooms.js";
+import { chatSchema, type ChatInput } from "../chat/chat.schema.js";
+import { chatRateLimit } from "../chat/chat-rate-limit.js";
 
 import { readLeaderboard } from "../predictions/leaderboard.js";
 import { validateBody } from "../../middleware/validate.js";
@@ -185,5 +188,59 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
 
     res.set("Cache-Control", "no-store").json(result);
   });
+    router.post<{ id: string }>(
+    "/:id/chat",
+    requireAuth,
+    validateBody(chatSchema),
+    chatRateLimit,
+    async (req, res, next) => {
+      const match = await getDb().match.findUnique({
+        where: { id: req.params.id },
+        select: { id: true }
+      });
+
+      if (!match) {
+        throw new AppError(404, "MATCH_NOT_FOUND", "Match not found");
+      }
+
+      const { moderateChat } = await import("../chat/moderation.js");
+      await moderateChat(req, res, next);
+    },
+    async (req, res) => {
+      if (!req.user) {
+        throw new AppError(401, "UNAUTHORIZED", "Sign in to chat.");
+      }
+
+      const { text }: ChatInput = req.body;
+
+      const message = await getDb().chatMessage.create({
+        data: {
+          matchId: req.params.id,
+          userId: req.user.id,
+          text
+        },
+        select: {
+          id: true,
+          matchId: true,
+          text: true,
+          createdAt: true,
+          user: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
+      });
+
+      matchRooms.publish({
+  type: "chat",
+  matchId: message.matchId,
+  message
+});
+
+res.status(201).json({ message });
+    }
+  );
   return router;
 }
