@@ -1,3 +1,7 @@
+import {
+  chatFields,
+  readChatHistory
+} from "../chat/chat-history.js";
 import { matchRooms } from "../../realtime/match-rooms.js";
 import { chatSchema, type ChatInput } from "../chat/chat.schema.js";
 import { chatRateLimit } from "../chat/chat-rate-limit.js";
@@ -219,18 +223,7 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
           userId: req.user.id,
           text
         },
-        select: {
-          id: true,
-          matchId: true,
-          text: true,
-          createdAt: true,
-          user: {
-            select: {
-              id: true,
-              name: true
-            }
-          }
-        }
+       select: chatFields
       });
 
       matchRooms.publish({
@@ -242,5 +235,14 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
 res.status(201).json({ message });
     }
   );
+    router.get("/:id/chat", async (req, res) => {
+    const history = await readChatHistory(
+      getDb(),
+      req.params.id,
+      req.query
+    );
+
+    res.set("Cache-Control", "no-store").json(history);
+  });
   return router;
 }

@@ -159,7 +159,7 @@ it.runIf(process.env.RUN_DB_TESTS === "1")(
     expect(await finishB()).toEqual([event]);
 
     expect(await finishOther()).toEqual([]);
-    
+
     const rows = await db.chatMessage.findMany({
       where: { matchId },
       select: {
@@ -176,6 +176,125 @@ it.runIf(process.env.RUN_DB_TESTS === "1")(
         text: "What a six!"
       }
     ]);
+  },
+  15000
+  
+);
+it.runIf(process.env.RUN_DB_TESTS === "1")(
+  "pages chat by match without repeating tied timestamps",
+  async () => {
+    const name = process.env.AUTH_TEST_DB;
+    const url = process.env.DATABASE_URL;
+
+    if (
+      !url ||
+      !name?.startsWith("krikbuzz_test_") ||
+      new URL(url).pathname !== "/" + name
+    ) {
+      throw new Error("Expected an isolated test database");
+    }
+
+    db = getDatabase();
+
+    const matchId = randomUUID();
+    const other = randomUUID();
+
+    const path = `/api/matches/${matchId}/chat`;
+
+    await request(app).get(path).expect(404);
+
+    await db.match.createMany({
+      data: [matchId, other].map(id => ({
+        id,
+        homeTeam: "India",
+        awayTeam: "Australia",
+        oversPerInnings: 5
+      }))
+    });
+
+    await request(app).get(path).expect(200, {
+      messages: [],
+      nextBefore: null
+    });
+
+    const user = await db.user.create({
+      data: {
+        name: "Fan",
+        email: `${randomUUID()}@example.test`,
+        passwordHash: "unused"
+      },
+      select: {
+        id: true,
+        name: true
+      }
+    });
+
+    const ids = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID()
+    ].sort();
+
+    const foreignId = randomUUID();
+    const createdAt = new Date();
+
+    await db.chatMessage.createMany({
+      data: [...ids, foreignId].map(id => ({
+        id,
+        createdAt,
+        userId: user.id,
+        text: "Six!",
+        matchId: id === foreignId ? other : matchId
+      }))
+    });
+
+    const first = await request(app)
+      .get(path)
+      .query({ limit: 2 })
+      .expect(200);
+
+    const expected = ids.map(id => ({
+      id,
+      matchId,
+      user,
+      text: "Six!",
+      createdAt: createdAt.toISOString()
+    }));
+
+    expect(first.body).toEqual({
+      messages: expected.slice(1),
+      nextBefore: ids[1]
+    });
+
+    await request(app)
+      .get(path)
+      .query({ before: first.body.nextBefore })
+      .expect(200, {
+        messages: expected.slice(0, 1),
+        nextBefore: null
+      });
+
+    await request(app)
+      .get(path)
+      .query({ before: foreignId })
+      .expect(400);
+
+    await request(app)
+      .get(path)
+      .query({ before: "bad" })
+      .expect(400);
+
+    await request(app)
+      .get(path)
+      .query({ limit: 101 })
+      .expect(400);
+
+    await request(app)
+      .get(path)
+      .expect(200, {
+        messages: expected,
+        nextBefore: null
+      });
   },
   15000
 );

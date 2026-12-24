@@ -1,3 +1,4 @@
+import { enqueueJob } from "../../jobs/job-queue.js";
 import { matchRooms } from "../../realtime/match-rooms.js";
 import { updateOver } from "./match-state.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
@@ -68,6 +69,15 @@ export async function persistDelivery(
         scoreAfter
       }
     });
+    await enqueueJob(
+      tx,
+      "commentary",
+      `commentary:${matchId}:${delivery.seq}`,
+      {
+        matchId,
+        seq: delivery.seq
+      }
+    );
 
     await updateOver(tx, state, ball, next);
 

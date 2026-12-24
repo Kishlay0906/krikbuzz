@@ -1,3 +1,5 @@
+
+import { readCommentaryFacts } from "../src/modules/ai/commentary-facts.js";
 import { settleNextOver } from "../src/modules/predictions/settlement.js";
 import { submitPrediction } from "../src/modules/predictions/prediction.service.js";
 import { getPredictionWindow } from "../src/modules/predictions/prediction-window.js";
@@ -604,6 +606,153 @@ describe.runIf(Boolean(process.env.AUTH_TEST_DB))(
         })
       ).toBe(0);
     });
+
+        it("queues one commentary job per saved delivery, including wides", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      const over = {
+        matchId,
+        cycleId: 1,
+        innings: 1,
+        number: 1
+      };
+
+      const jobs = () =>
+        db.backgroundJob.findMany({
+          where: {
+            type: "commentary",
+            jobKey: {
+              startsWith: `commentary:${matchId}:`
+            }
+          },
+          select: {
+            jobKey: true,
+            payload: true,
+            status: true
+          },
+          orderBy: {
+            jobKey: "asc"
+          }
+        });
+
+      await db.over.create({
+        data: {
+          ...over,
+          status: "voided"
+        }
+      });
+
+      await expect(
+        persistDelivery(db, state, ball)
+      ).rejects.toThrow("Stale over state");
+
+      expect(await jobs()).toEqual([]);
+
+      await db.over.updateMany({
+        where: over,
+        data: {
+          status: "open"
+        }
+      });
+
+      const wide = await persistDelivery(db, state, {
+        ...ball,
+        extraType: "wide",
+        isLegal: false,
+        batRuns: 0,
+        extras: 1
+      });
+
+      await persistDelivery(db, wide.next, ball);
+
+      await expect(
+        persistDelivery(db, wide.next, ball)
+      ).rejects.toThrow("Stale match state");
+
+      expect(await jobs()).toEqual(
+        [1, 2].map(seq => ({
+          jobKey: `commentary:${matchId}:${seq}`,
+          payload: {
+            matchId,
+            seq
+          },
+          status: "pending"
+        }))
+      );
+    });
+
+        it("loads only the queued delivery even after another ball is saved", async () => {
+      const { matchId, state, ball } = await fixture();
+
+      await db.over.create({
+        data: {
+          matchId,
+          cycleId: 1,
+          innings: 1,
+          number: 1
+        }
+      });
+
+      const first = await persistDelivery(db, state, {
+        ...ball,
+        extraType: "noBall",
+        isLegal: false,
+        batRuns: 4,
+        extras: 1
+      });
+
+      await persistDelivery(db, first.next, ball);
+
+      const job = await db.backgroundJob.findUniqueOrThrow({
+        where: {
+          jobKey: `commentary:${matchId}:1`
+        }
+      });
+
+      expect(
+        await readCommentaryFacts(db, job.payload)
+      ).toEqual({
+        key: {
+          matchId,
+          seq: 1
+        },
+        facts: {
+          innings: 1,
+          over: 1,
+          batter: "A",
+          bowler: "C",
+          batRuns: 4,
+          extras: 1,
+          extraType: "noBall",
+          totalRuns: 5,
+          isLegal: false,
+          wicket: false
+        }
+      });
+    });
+
+    it("rejects invalid jobs and missing deliveries", async () => {
+      const matchId = randomUUID();
+
+      await expect(
+        readCommentaryFacts(db, {
+          matchId,
+          seq: 0
+        })
+      ).rejects.toMatchObject({
+        name: "ZodError"
+      });
+
+      await expect(
+        readCommentaryFacts(db, {
+          matchId,
+          seq: 1
+        })
+      ).rejects.toMatchObject({
+        code: "P2025"
+      });
+    });
+
     async function fixture() {
       const matchId = randomUUID();
       const strikerId = randomUUID();
