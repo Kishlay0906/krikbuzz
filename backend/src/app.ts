@@ -1,3 +1,4 @@
+import { apiCors } from "./middleware/origin.js";
 import express from "express";
 import { createPrismaClient } from "./db/prisma.js";
 import {
@@ -28,7 +29,19 @@ export const app = express();
 
 app.disable("x-powered-by");
 
-app.use(jsonBody);
+app.use("/api", (_req, res, next) => {
+  res.set({
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer"
+  });
+
+  next();
+});
+
+app.use("/api", apiCors, jsonBody);
 
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ status: "ok" });

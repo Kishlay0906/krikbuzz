@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "./middleware/origin.js";
 import { startSummaryWorker } from "./modules/ai/innings-summary-worker.js";
 import {
   startCommentaryWorker
@@ -66,6 +67,9 @@ server.on("upgrade", async (request, socket, head) => {
 
   if (path !== "/ws") {
     return reject("404 Not Found");
+      if (!isAllowedOrigin(request.headers.origin)) {
+    return reject("403 Forbidden");
+  }
   }
 
   const params = new URLSearchParams(query.join("?"));
