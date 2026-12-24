@@ -39,7 +39,17 @@ try {
       stdio: "inherit"
     });
 
-           if (process.argv.includes("--summaries")) {
+              if (process.argv.includes("--summary-ws")) {
+      execSync("npx vitest run tests/summary-ws.integration.test.ts", {
+        env: {
+          ...env,
+          PORT: "43131",
+          GEMINI_API_KEY: "",
+          RUN_SUMMARY_WS: "1"
+        },
+        stdio: "inherit"
+      });
+    } else if (process.argv.includes("--summaries")) {
       execSync("npx vitest run tests/innings-summary.integration.test.ts", {
         env: {
           ...env,

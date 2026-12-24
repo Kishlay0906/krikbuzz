@@ -1,9 +1,16 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { matchRooms } from "../src/realtime/match-rooms.js";
+import { processNextSummary } from "../src/modules/ai/innings-summary-worker.js";
 import { getDatabase } from "../src/app.js";
 import { enqueueJob } from "../src/jobs/job-queue.js";
 import { loadMatchState } from "../src/modules/cricket/match-state.js";
 import { persistDelivery } from "../src/modules/cricket/persist-delivery.js";
 import { restartDemo } from "../src/modules/cricket/restart-demo.js";
+vi.mock("../src/modules/ai/gemini.js", () => ({
+  geminiText: vi.fn().mockRejectedValue(
+    new Error("Simulated quota limit")
+  )
+}));
 
 it.runIf(process.env.RUN_SUMMARY_TEST === "1")(
   "queues one summary per finished innings, including a chase won on a wide",
@@ -128,7 +135,50 @@ it.runIf(process.env.RUN_SUMMARY_TEST === "1")(
         expected(1, 2),
         expected(2, 1)
       ]);
-    } finally {
+          const publish = vi.spyOn(matchRooms, "publish");
+
+      try {
+        await Promise.all([
+          processNextSummary(db),
+          processNextSummary(db)
+        ]);
+
+        await processNextSummary(db);
+
+        await processNextSummary(db);
+
+        expect(publish).toHaveBeenCalledTimes(3);
+
+        for (const { jobKey, payload } of [
+          first,
+          expected(1, 2),
+          expected(2, 1)
+        ]) {
+          const saved = await db.backgroundJob.findUniqueOrThrow({
+            where: { jobKey }
+          });
+
+          expect(saved.status).toBe("succeeded");
+
+          expect(saved.attempts).toBe(1);
+
+          expect(saved.result).toMatchObject({
+            type: "inningsSummary",
+            ...payload,
+            source: "fallback",
+            highlights: [
+              expect.any(String),
+              expect.any(String),
+              expect.any(String)
+            ]
+          });
+
+          expect(publish).toHaveBeenCalledWith(saved.result);
+        }
+      } finally {
+        publish.mockRestore();
+      }} 
+    finally {
       await db.$disconnect();
     }
   },

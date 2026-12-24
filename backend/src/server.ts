@@ -1,3 +1,4 @@
+import { startSummaryWorker } from "./modules/ai/innings-summary-worker.js";
 import {
   startCommentaryWorker
 } from "./modules/ai/commentary-worker.js";
@@ -30,6 +31,7 @@ const stopHeartbeat = startHeartbeat(hub);
 let stopSimulator: (() => Promise<void>) | undefined;
 let stopScoring: (() => Promise<void>) | undefined;
 let stopCommentary: (() => Promise<void>) | undefined;
+let stopSummary: (() => Promise<void>) | undefined;
 let closing = false;
 let recovery: Promise<void> | undefined;
 
@@ -144,7 +146,7 @@ server.listen(env.PORT, () => {
     (job, result) =>
       saveAndPublishCommentary(db, job, result)
   );
-
+    stopSummary = startSummaryWorker(db);
   stopSimulator = startSimulator(() =>
     simulateDemoBall(db)
   );
@@ -167,11 +169,12 @@ async function shutdown() {
   for (const client of hub.clients) {
     client.terminate();
   }
- await Promise.all([
-  stopSimulator?.(),
-  stopScoring?.(),
-  stopCommentary?.()
-]);
+  await Promise.all([
+    stopSimulator?.(),
+    stopScoring?.(),
+    stopCommentary?.(),
+    stopSummary?.()
+  ]);
   await recovery;
   await db.$disconnect();
 }

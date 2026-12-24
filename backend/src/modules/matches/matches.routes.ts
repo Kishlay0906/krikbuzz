@@ -1,3 +1,4 @@
+import { readSummaryHistory } from "../ai/summary-history.js";
 import { createUserRateLimit } from "../../middleware/user-rate-limit.js";
 import { askSchema, type AskInput } from "../ask/ask.schema.js";
 import { askMatch } from "../ask/ask.service.js";
@@ -286,5 +287,15 @@ res.status(201).json({ message });
       });
     }
   );
+
+    router.get("/:id/summaries", async (req, res) => {
+    const result = await readSummaryHistory(
+      getDb(),
+      req.params.id,
+      req.query
+    );
+
+    res.set("Cache-Control", "no-store").json(result);
+  });
   return router;
 }
