@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { MatchScore } from "./MatchScore";
 import { Component, lazy, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -253,41 +254,7 @@ function MatchCentre() {
         Match centre
       </h1>
 
-      <section
-        className="panel ball-art"
-        aria-labelledby="match-title"
-      >
-        <p className="eyebrow">Sample score</p>
-
-        <h2
-          id="match-title"
-          className="mt-2 text-xl font-semibold"
-        >
-          India <span className="text-muted">vs</span> Australia
-        </h2>
-
-        <div className="mt-5 flex flex-wrap items-baseline gap-x-4">
-          <p className="score">
-            <span className="sr-only">
-              India, 42 runs for 2 wickets
-            </span>
-
-            <span aria-hidden="true">42/2</span>
-          </p>
-
-          <p className="text-muted tabular-nums">
-            3.2 of 5 overs
-          </p>
-        </div>
-
-        <p className="mt-5 border-t border-line pt-4 text-sm text-muted">
-          Run rate
-
-          <strong className="ml-2 text-ink tabular-nums">
-            12.60
-          </strong>
-        </p>
-      </section>
+      <MatchScore />
     </main>
   );
 }
