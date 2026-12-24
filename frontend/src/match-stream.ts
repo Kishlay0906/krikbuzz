@@ -6,7 +6,40 @@ export type FeedState =
   | "Reconnecting"
   | "Offline";
 
+  export type SummaryEvent = {
+  type: "inningsSummary";
+  matchId: string;
+  cycleId: number;
+  innings: 1 | 2;
+  source: "gemini" | "fallback";
+  highlights: string[];
+};
+
+export function isSummary(s: SummaryEvent) {
+  return (
+    s?.type === "inningsSummary" &&
+    Number.isInteger(s.cycleId) &&
+    (s.innings === 1 || s.innings === 2) &&
+    (s.source === "gemini" || s.source === "fallback") &&
+    Array.isArray(s.highlights) &&
+    s.highlights.length === 3 &&
+    s.highlights.every(
+      h => typeof h === "string" && h.trim()
+    )
+  );
+}
+
+  export type CommentaryEvent = {
+  type: "commentary";
+  matchId: string;
+  seq: number;
+  commentary: string;
+  source: "gemini" | "fallback";
+};
+
 export type BallEvent = {
+  commentary: string | null;
+  createdAt: string;
   type: "ball";
   live?: boolean;
   matchId: string;
@@ -78,7 +111,10 @@ function toSnapshot(
 export function openMatchStream(
   initial: MatchSnapshot,
   onScore: (score: MatchSnapshot, ball: BallEvent) => void,
-  onState: (state: FeedState) => void
+  onState: (state: FeedState) => void,
+  onLine: (line: CommentaryEvent) => void,
+  onSync: (cursor: { through: number }) => void,
+onSummary: (event: SummaryEvent) => void
 ) {
   let lastSeq = initial.lastSeq;
   let attempts = 0;
@@ -170,15 +206,40 @@ let synced = false;
 
     socket.onmessage = event => {
       try {
-       const ball: BallEvent | {
-  type: "synced";
-  matchId: string;
-} = JSON.parse(event.data);
+ const ball:
+  | BallEvent
+  | CommentaryEvent
+  | SummaryEvent
+  | {
+      type: "synced";
+      matchId: string;
+    } = JSON.parse(event.data);
 
 if (ball.matchId !== initial.id) return;
 
 if (ball.type === "synced") {
   synced = true;
+
+  onSync({ through: lastSeq });
+
+  return;
+}
+if (ball.type === "inningsSummary") {
+  if (isSummary(ball)) {
+    onSummary(ball);
+  }
+
+  return;
+}
+if (ball.type === "commentary") {
+  if (
+    Number.isInteger(ball.seq) &&
+    typeof ball.commentary === "string" &&
+    ball.commentary.trim()
+  ) {
+    onLine(ball);
+  }
+
   return;
 }
 

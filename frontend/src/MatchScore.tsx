@@ -1,4 +1,12 @@
 
+import { CommentaryFeed } from "./CommentaryFeed";
+import { InningsRecap } from "./InningsRecap";
+
+import type {
+  CommentaryEvent,
+  SummaryEvent
+} from "./match-stream";
+import { DetailedScorecard } from "./DetailedScorecard";
 import { ScoreLine } from "./ScoreLine";
 import { DeliveryTimeline } from "./DeliveryTimeline";
 
@@ -263,6 +271,13 @@ export function MatchScore() {
   const [error, setError] = useState("");
   const [feed, setFeed] = useState<FeedState>("Connecting");
   const [balls, setBalls] = useState<BallEvent[]>([]);
+  const [summaries, setSummaries] =
+  useState<SummaryEvent[]>([]);
+  const [lines, setLines] = useState<CommentaryEvent[]>([]);
+
+const [sync, setSync] = useState<{
+  through: number;
+} | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -309,6 +324,7 @@ setMatch(data);
 
 disconnect = openMatchStream(
   data,
+
   (score, ball) => {
     setMatch(score);
 
@@ -317,8 +333,34 @@ disconnect = openMatchStream(
       ball
     ]);
   },
-  setFeed
-);     
+
+  setFeed,
+
+  line => {
+    setLines(old =>
+      [
+        line,
+        ...old.filter(c => c.seq !== line.seq)
+      ].slice(0, 32)
+    );
+  },
+
+  
+  setSync,
+
+  event => {
+    setSummaries(old =>
+      [
+        event,
+        ...old.filter(
+          s =>
+            s.cycleId !== event.cycleId ||
+            s.innings !== event.innings
+        )
+      ].slice(0, 4)
+    );
+  }
+);   
     }
 
     load().catch(() => {
@@ -361,6 +403,12 @@ disconnect = openMatchStream(
   }
 
   const last = balls.at(-1);
+  const previous =
+  match.innings === 1 && match.cycleId > 1;
+
+const cycle = previous
+  ? match.cycleId - 1
+  : match.cycleId;
 const home = match.battingSide === "home";
 
   const batting = home ? match.homeTeam : match.awayTeam;
@@ -422,11 +470,31 @@ const home = match.battingSide === "home";
       </div>
         </section>
 
-    <DeliveryTimeline
-      match={match}
-      live={balls}
-      feed={feed}
-    />
+  <DeliveryTimeline
+  match={match}
+  live={balls}
+  feed={feed}
+/>
+
+<DetailedScorecard
+  match={match}
+  feed={feed}
+/>
+
+<InningsRecap
+  key={cycle}
+  cycle={cycle}
+  match={match}
+  live={summaries}
+  sync={sync}
+/>
+
+<CommentaryFeed
+  match={match}
+  balls={balls}
+  lines={lines}
+  sync={sync}
+/>
   </>
 );
 }
