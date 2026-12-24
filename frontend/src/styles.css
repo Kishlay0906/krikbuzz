@@ -1,46 +1,416 @@
 @import "tailwindcss";
+@import "@fontsource-variable/playfair-display/index.css";
+@import "@fontsource-variable/manrope/index.css";
 
 @theme {
-  --color-canvas: #080f1d;
-  --color-surface: #101e32;
-  --color-line: #2a3c53;
-  --color-ink: #f5f8ff;
-  --color-muted: #aec0d5;
-  --color-accent: #52efb3;
+  --color-text: #fff5f5;
+  --color-background: #000000;
+  --color-primary: #d11046;
+  --color-secondary: #ff0a54;
+  --color-accent: #ffe0e0;
 
-  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-canvas: var(--color-background);
+  --color-ink: var(--color-text);
+  --color-muted: #c8afb6;
+  --color-line: #ffffff26;
+  --color-surface: #10070a;
 
-  --spacing-gutter: clamp(1rem, 4vw, 2rem);
+  --font-heading: "Playfair Display Variable", Georgia, serif;
+  --font-body: "Manrope Variable", system-ui, sans-serif;
+  --font-sans: var(--font-body);
+
+  --font-weight-normal: 400;
+  --font-weight-bold: 700;
+
+  --text-sm: 0.750rem;
+  --text-base: 1rem;
+  --text-xl: 1.333rem;
+  --text-2xl: 1.777rem;
+  --text-3xl: 2.369rem;
+  --text-4xl: 3.158rem;
+  --text-5xl: 4.210rem;
+
+  --spacing-gutter: clamp(1rem, 5vw, 3rem);
 }
 
 @layer base {
   body {
-    @apply bg-canvas font-sans text-ink;
+    min-height: 100svh;
     color-scheme: dark;
+
+    background:
+      radial-gradient(
+        ellipse at 80% 0%,
+        #d1104626,
+        transparent 57%
+      ),
+      var(--color-background);
+
+    color: var(--color-text);
+    font-family: var(--font-body);
   }
 
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 4px;
   }
+
+  ::selection {
+    background: var(--color-primary);
+    color: var(--color-text);
+  }
 }
 
-@layer components {
-  .page-shell {
-    @apply mx-auto max-w-3xl px-gutter;
+.page-shell {
+  @apply mx-auto max-w-5xl px-gutter;
+}
+
+.page-shell header svg circle {
+  fill: var(--color-secondary);
+}
+
+.page-shell h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(var(--text-3xl), 7vw, var(--text-5xl));
+  line-height: 1.12;
+  margin-block: 0.5em 0.65em;
+}
+
+.panel {
+  @apply relative isolate overflow-hidden border-y border-line p-gutter;
+
+  background:
+    radial-gradient(
+      ellipse at 90% 35%,
+      #72112d,
+      transparent 60%
+    ),
+    var(--color-surface);
+}
+
+.eyebrow {
+  @apply text-sm font-bold uppercase tracking-[0.2em] text-accent;
+}
+
+.score {
+  @apply font-bold tracking-tight tabular-nums;
+
+  font-size: clamp(2.7rem, 7vw, var(--text-5xl));
+  line-height: 1.1;
+}
+
+/* Cricket ball illustration */
+
+.ball-art {
+  --ball: clamp(10rem, 33vw, 21rem);
+}
+
+.ball-art::before,
+.ball-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: var(--ball);
+  aspect-ratio: 1;
+  top: 50%;
+  right: clamp(-6rem, 25vw - 10rem, 4rem);
+  border-radius: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+/* Leather surface and directional lighting */
+
+.ball-art::before {
+  background:
+    radial-gradient(
+      ellipse at 28% 18%,
+      #fff5f566,
+      transparent 17%
+    ),
+    radial-gradient(
+      circle at 34% 29%,
+      #fb325c,
+      #a0072b 38%,
+      #28000e 65%,
+      #070004 76%
+    );
+
+  box-shadow:
+    inset 3px 4px 6px #ffe0e08c,
+    inset -3px -2px 6px #ff0a5455,
+    0 0 55px #ff0a5430;
+}
+
+/* Curved cricket ball stitching */
+
+.ball-art::after {
+  background: repeating-conic-gradient(
+    at 0% 50%,
+    #ffe0e0 0deg 1.7deg,
+    #370514 1.7deg 2.8deg
+  );
+
+  mask: radial-gradient(
+    ellipse 71% 64% at 0% 50%,
+    transparent 82%,
+    black 82.5% 84%,
+    transparent 84.5% 86%,
+    black 86.5% 88%,
+    transparent 88.5% 90%,
+    black 90.5% 92%,
+    transparent 92.5%
+  );
+
+  rotate: 32deg;
+  opacity: 0.78;
+}
+
+/* Mobile layout */
+
+@media (width < 28rem) {
+  .panel :has(> .score) {
+    flex-direction: column;
+    row-gap: 0.25rem;
+  }
+}
+
+/* Entrance animation */
+
+@keyframes lights-up {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    translate: 18% -42%;
+  }
+}
+
+/* Respect accessibility preferences */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ball-art::before,
+  .ball-art::after {
+    animation: lights-up 850ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+}
+
+/* Stadium background */
+
+#root {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+}
+
+#root:has(.stadium) {
+  padding-bottom: clamp(8rem, 21svh, 17rem);
+}
+
+.stadium {
+  position: absolute;
+  inset: auto 0 0;
+
+  z-index: -1;
+
+  height: clamp(14rem, 34svh, 26rem);
+
+  margin: 0;
+  pointer-events: none;
+
+  background:
+    radial-gradient(
+      ellipse at 85% 52%,
+      #ff63479c,
+      transparent 44%
+    ),
+    linear-gradient(
+      transparent,
+      #69112a 34%,
+      #d11046 60%
+    );
+
+  mask-image: linear-gradient(
+    transparent,
+    black 27%,
+    black 79%,
+    transparent
+  );
+}
+
+/* Independent stadium layers */
+
+.stadium canvas {
+  position: absolute;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+}
+
+/* Floodlight activation */
+
+@media (prefers-reduced-motion: no-preference) {
+  .stadium canvas:last-child {
+    animation: floodlights 1.25s ease-out both;
+  }
+}
+
+@keyframes floodlights {
+  from {
+    clip-path: inset(0 50%);
+    opacity: 0;
   }
 
-  .panel {
-    @apply rounded-2xl border border-line bg-surface p-gutter;
+  to {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+}
+
+/* Homepage structure */
+
+#root:has(.fixture) {
+  overflow-x: clip;
+}
+
+/* Navigation */
+
+.site-header {
+  @apply flex flex-wrap items-center justify-between;
+  @apply gap-x-6 border-b border-line py-4;
+}
+
+.site-header nav {
+  @apply flex gap-6 text-sm font-bold text-muted;
+}
+
+.site-header nav a {
+  @apply flex min-h-11 items-center;
+  @apply border-b-2 border-transparent hover:text-ink;
+}
+
+.site-header nav a[aria-current="page"] {
+  @apply border-secondary text-ink;
+}
+
+/* Homepage hero section */
+
+.fixture {
+  display: grid;
+
+  grid-template-columns: 56% 44%;
+
+  align-items: center;
+
+  min-height: calc(79svh - 5rem);
+
+  padding-block: 2.5rem;
+}
+
+/* Editorial typography */
+
+.fixture h1 {
+  font-size: clamp(3.5rem, 10vw, 7rem);
+
+  font-weight: 700;
+
+  letter-spacing: -0.055em;
+
+  line-height: 1.04;
+
+  margin-block: 0.15em 0.4em;
+}
+
+.fixture em {
+  font-size: 0.48em;
+  color: var(--color-secondary);
+}
+
+/* Match centre button */
+
+.match-link {
+  @apply inline-flex min-h-12 items-center gap-6;
+  @apply bg-primary px-6 text-base font-bold;
+}
+
+.match-link span {
+  font-size: 1.4rem;
+}
+
+/* Standalone cricket ball */
+
+.fixture .ball-art {
+  --ball: min(36vw, 23rem);
+
+  position: relative;
+
+  isolation: isolate;
+
+  height: var(--ball);
+
+  background: radial-gradient(
+    ellipse,
+    #d1104640,
+    transparent 72%
+  );
+}
+
+.fixture .ball-art::before,
+.fixture .ball-art::after {
+  right: 5%;
+}
+
+/* Mobile homepage */
+
+@media (width < 40rem) {
+  .fixture {
+    grid-template-columns: 1fr;
+
+    align-content: center;
+
+    gap: 1.5rem;
+
+    text-align: center;
+
+    padding-block: 1.5rem;
   }
 
-  .eyebrow {
-    @apply text-xs font-bold uppercase tracking-widest text-accent;
+  .fixture h1 {
+    font-size: clamp(3.5rem, 16vw, 4.5rem);
   }
 
-  .score {
-    @apply font-bold tracking-tight tabular-nums;
-    font-size: clamp(3rem, 10vw, 4.5rem);
-    line-height: 1.1;
+  .fixture .eyebrow {
+    justify-content: center;
+  }
+
+  .fixture .eyebrow span {
+    display: none;
+  }
+
+  .fixture .ball-art {
+    --ball: clamp(7rem, 22svh, 13rem);
+
+    grid-row: 1;
+
+    width: var(--ball);
+
+    margin-inline: auto;
+  }
+
+  .fixture .ball-art::before,
+  .fixture .ball-art::after {
+    right: 0;
+  }
+}
+
+/* Button micro-interaction */
+
+@media (prefers-reduced-motion: no-preference) {
+  .match-link span {
+    transition: translate 180ms ease-out;
+  }
+
+  .match-link:is(:hover, :focus-visible) span {
+    translate: 5px;
   }
 }
