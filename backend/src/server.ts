@@ -1,3 +1,10 @@
+import {
+  startCommentaryWorker
+} from "./modules/ai/commentary-worker.js";
+
+import {
+  saveAndPublishCommentary
+} from "./modules/ai/publish-commentary.js";
 import { startScoringWorker } from "./modules/predictions/settlement.js";
 import { startHeartbeat } from "./realtime/heartbeat.js";
 import { matchRooms } from "./realtime/match-rooms.js";
@@ -22,6 +29,7 @@ const hub = new WebSocketServer({
 const stopHeartbeat = startHeartbeat(hub);
 let stopSimulator: (() => Promise<void>) | undefined;
 let stopScoring: (() => Promise<void>) | undefined;
+let stopCommentary: (() => Promise<void>) | undefined;
 let closing = false;
 let recovery: Promise<void> | undefined;
 
@@ -128,12 +136,19 @@ server.listen(env.PORT, () => {
   console.log(`Krikbuzz API listening on port ${env.PORT}`);
   console.log(`Environment: ${env.NODE_ENV}`);
 
-  if (!closing && env.NODE_ENV !== "test") {
-    stopScoring = startScoringWorker(db);
-    stopSimulator = startSimulator(
-      () => simulateDemoBall(db)
-    );
-  }
+ if (!closing && env.NODE_ENV !== "test") {
+  stopScoring = startScoringWorker(db);
+
+  stopCommentary = startCommentaryWorker(
+    db,
+    (job, result) =>
+      saveAndPublishCommentary(db, job, result)
+  );
+
+  stopSimulator = startSimulator(() =>
+    simulateDemoBall(db)
+  );
+}
 });
 
 async function shutdown() {
@@ -152,8 +167,11 @@ async function shutdown() {
   for (const client of hub.clients) {
     client.terminate();
   }
-  await stopSimulator?.();
-  await stopScoring?.();
+ await Promise.all([
+  stopSimulator?.(),
+  stopScoring?.(),
+  stopCommentary?.()
+]);
   await recovery;
   await db.$disconnect();
 }

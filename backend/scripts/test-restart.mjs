@@ -32,10 +32,11 @@ const snapshot = () =>
 async function runUntil(seq) {
   const server = spawn(process.execPath, ["dist/server.js"], {
     env: {
-      ...process.env,
-      NODE_ENV: "development",
-      PORT: "43127"
-    },
+  ...process.env,
+  NODE_ENV: "development",
+  PORT: "43127",
+  GEMINI_API_KEY: ""
+},
     stdio: "inherit"
   });
 
@@ -51,14 +52,40 @@ async function runUntil(seq) {
         "Server stopped unexpectedly"
       );
 
-      if ((await snapshot()).lastSeq >= seq) {
+            const job = await db.backgroundJob.findUnique({
+        where: {
+          jobKey: `commentary:demo:${seq}`
+        }
+      });
+
+      if (job?.status === "succeeded") {
+        assert.equal(job.result?.source, "fallback");
+
+        const ball = await db.delivery.findUniqueOrThrow({
+          where: {
+            matchId_seq: {
+              matchId: "demo",
+              seq
+            }
+          }
+        });
+
+        assert.ok(ball.commentary?.trim());
+
+        console.log(
+          `PASS commentary seq=${seq} ${ball.commentary}`
+        );
+
         return;
+      
       }
 
       await wait(100);
     }
 
-    assert.fail("Timed out waiting for delivery " + seq);
+    assert.fail(
+  "Timed out waiting for commentary on delivery " + seq
+);
   } finally {
     server.kill("SIGKILL");
     await exited;
