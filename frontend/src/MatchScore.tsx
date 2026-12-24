@@ -1,5 +1,12 @@
 
-import { openMatchStream, type FeedState } from "./match-stream";
+import { ScoreLine } from "./ScoreLine";
+import { DeliveryTimeline } from "./DeliveryTimeline";
+
+import {
+  openMatchStream,
+  type BallEvent,
+  type FeedState
+} from "./match-stream";
 import { useEffect, useState } from "react";
 import ball from "./ball-poster.webp";
 
@@ -20,11 +27,242 @@ export type MatchSnapshot = {
   runRate: number | null;
   target: number | null;
 };
+function Celebration({ delivery }: { delivery: BallEvent | undefined }) {
+  const [finished, setFinished] = useState(false);
+
+  const label = !delivery?.live
+    ? null
+    : delivery.wicket
+      ? "WICKET"
+      : delivery.batRuns === 6
+        ? "SIX"
+        : delivery.batRuns === 4
+          ? "FOUR"
+          : null;
+
+  useEffect(() => {
+    if (!label) return;
+
+    const timer = window.setTimeout(() => {
+      setFinished(true);
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [label]);
+
+  if (!label || finished) return null;
+
+  const four = label === "FOUR";
+  const six = label === "SIX";
+  const trail = "M72 90 Q140 38 246 68";
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 260 180"
+      className="pointer-events-none absolute right-1 top-[56%] w-[35%] -translate-y-1/2 motion-reduce:hidden sm:top-1/2 sm:right-2 sm:w-[42%] lg:right-10 lg:w-80"
+    >
+      <g opacity="0">
+        <animate
+          attributeName="opacity"
+          values="0;1;1;0"
+          keyTimes="0;.07;.82;1"
+          dur="1.5s"
+          fill="freeze"
+        />
+
+        {four && (
+          <>
+            <g transform="translate(72 12)">
+              <g>
+                <animateTransform
+                  attributeName="transform"
+                  type="rotate"
+                  values="58;0;-78;-68"
+                  keyTimes="0;.4;.78;1"
+                  dur=".6s"
+                  fill="freeze"
+                />
+
+                <path
+                  d="M0 0V36"
+                  stroke="#ff0a54"
+                  strokeWidth="8"
+                />
+
+                <path
+                  d="M0 26L11 40V96Q0 100 -11 96V40Z"
+                  fill="#ffe3b3"
+                />
+
+                <path
+                  d="M-7 43L0 55L7 43V65H-7Z"
+                  fill="#d11046"
+                />
+              </g>
+            </g>
+
+            <path
+              d={trail}
+              stroke="#ff0a54"
+              strokeWidth="5"
+              fill="none"
+              pathLength="1"
+              strokeDasharray="1"
+              strokeDashoffset="1"
+            >
+              <animate
+                attributeName="stroke-dashoffset"
+                values="1;0;-1"
+                begin=".24s"
+                dur=".65s"
+              />
+            </path>
+          </>
+        )}
+
+        {label === "WICKET" && (
+          <g
+            stroke="#ffe3b3"
+            strokeWidth="8"
+            strokeLinecap="round"
+          >
+            <path d="M108 36V109 M152 36V109" />
+
+            <path d="M130 36V109">
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from="0 130 109"
+                to="62 130 109"
+                begin=".24s"
+                dur=".34s"
+                fill="freeze"
+              />
+            </path>
+
+            {[-1, 1].map(side => (
+              <g
+                key={side}
+                transform={`translate(${130 + side * 11} 30)`}
+              >
+                <g>
+                  <animateMotion
+                    path={`M0 0 q${side * 36} -58 ${side * 84} 57`}
+                    begin=".24s"
+                    dur=".6s"
+                    fill="freeze"
+                  />
+
+                  <path
+                    d="M-9 0H9"
+                    stroke="#ff386f"
+                    strokeWidth="6"
+                  >
+                    <animateTransform
+                      attributeName="transform"
+                      type="rotate"
+                      from="0"
+                      to={String(side * 320)}
+                      begin=".24s"
+                      dur=".6s"
+                      fill="freeze"
+                    />
+                  </path>
+                </g>
+              </g>
+            ))}
+          </g>
+        )}
+
+        <g>
+          <animateMotion
+            path={
+              six
+                ? "M70 98 Q130 -12 130 63"
+                : four
+                  ? "M245 80 L72 90 Q140 38 246 68"
+                  : "M244 92 L130 70 Q86 21 22 101"
+            }
+            keyPoints={
+              four
+                ? "0;.485;1"
+                : six
+                  ? "0;.5;1"
+                  : "0;.474;1"
+            }
+            keyTimes="0;.4;1"
+            calcMode="linear"
+            dur=".6s"
+            fill="freeze"
+          />
+
+          <g>
+            <animateTransform
+              attributeName="transform"
+              type="scale"
+              values={six ? ".3;1;4.2;3.3" : "1;1;1;0"}
+              keyTimes="0;.32;.8;1"
+              dur=".75s"
+              fill="freeze"
+            />
+
+            <image
+              href={ball}
+              x="-15"
+              y="-15"
+              width="30"
+              height="30"
+            >
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from="0"
+                to="355"
+                dur=".75s"
+                fill="freeze"
+              />
+            </image>
+          </g>
+        </g>
+
+        <g opacity="0">
+          <animate
+            attributeName="opacity"
+            from="0"
+            to="1"
+            begin=".24s"
+            dur=".15s"
+            fill="freeze"
+          />
+
+          <path
+            d="M26 116H248L234 166H12Z"
+            fill="#d11046"
+          />
+
+          <text
+            x="130"
+            y="156"
+            textAnchor="middle"
+            fontSize="42"
+            fontWeight="800"
+            fontStyle="italic"
+            fill="#fff5f5"
+          >
+            {label}
+          </text>
+        </g>
+      </g>
+    </svg>
+  );
+}
 
 export function MatchScore() {
   const [match, setMatch] = useState<MatchSnapshot | null>(null);
   const [error, setError] = useState("");
   const [feed, setFeed] = useState<FeedState>("Connecting");
+  const [balls, setBalls] = useState<BallEvent[]>([]);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -71,7 +309,14 @@ setMatch(data);
 
 disconnect = openMatchStream(
   data,
-  setMatch,
+  (score, ball) => {
+    setMatch(score);
+
+    setBalls(old => [
+      ...old.filter(b => b.cycleId === ball.cycleId),
+      ball
+    ]);
+  },
   setFeed
 );     
     }
@@ -115,7 +360,8 @@ disconnect = openMatchStream(
     );
   }
 
-  const home = match.battingSide === "home";
+  const last = balls.at(-1);
+const home = match.battingSide === "home";
 
   const batting = home ? match.homeTeam : match.awayTeam;
 
@@ -127,12 +373,16 @@ disconnect = openMatchStream(
       : match.status;
 
   return (
-    <section className="panel" aria-labelledby="score-title">
-      <img
-        src={ball}
-        alt=""
-        className="absolute top-1/2 -right-12 -z-10 w-56 -translate-y-1/2 opacity-25 sm:right-0 sm:w-72 sm:opacity-90 lg:right-10 lg:w-80"
-      />
+  <>
+    <section
+  className="panel motion-safe:[&:has(svg)>img]:opacity-0"
+  aria-labelledby="score-title"
+>
+     <img
+  src={ball}
+  alt=""
+  className="transition-opacity absolute top-1/2 -right-12 -z-10 w-56 -translate-y-1/2 opacity-25 sm:right-0 sm:w-72 sm:opacity-90 lg:right-10 lg:w-80"
+/>
 
       <p className="eyebrow" data-seq={match.lastSeq}>
   Demo · {label} · <span role="status">{feed}</span>
@@ -143,21 +393,18 @@ disconnect = openMatchStream(
         <span className="text-muted">vs {opponent}</span>
       </h2>
 
-      <div className="mt-4 flex flex-wrap items-baseline gap-x-4">
-        <p className="score">
-          <span className="sr-only">
-            {batting}, {match.runs} runs for {match.wickets} wickets
-          </span>
+<div className="w-[60%]">
+  <ScoreLine
+    key={`${match.cycleId}-${match.innings}-${feed}`}
+    match={match}
+    batting={batting}
+  />
+</div>
 
-          <span aria-hidden="true">
-            {match.runs}/{match.wickets}
-          </span>
-        </p>
-
-        <p className="tabular-nums">
-          {match.overs} of {match.oversPerInnings} overs
-        </p>
-      </div>
+<Celebration
+  key={last?.seq}
+  delivery={last}
+/>
 
       <div className="mt-5 flex flex-wrap gap-5 border-t border-line pt-4 tabular-nums">
         <p>
@@ -173,6 +420,13 @@ disconnect = openMatchStream(
           </p>
         )}
       </div>
-    </section>
-  );
+        </section>
+
+    <DeliveryTimeline
+      match={match}
+      live={balls}
+      feed={feed}
+    />
+  </>
+);
 }

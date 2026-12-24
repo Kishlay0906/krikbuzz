@@ -6,10 +6,26 @@ export type FeedState =
   | "Reconnecting"
   | "Offline";
 
-type BallEvent = {
+export type BallEvent = {
   type: "ball";
+  live?: boolean;
   matchId: string;
   seq: number;
+  cycleId: number;
+  innings: number;
+  over: number;
+  batRuns: number;
+  extras: number;
+
+  extraType:
+    | "none"
+    | "wide"
+    | "noBall"
+    | "bye"
+    | "legBye";
+
+  wicket: boolean;
+  isLegal: boolean;
 
   scoreAfter: Omit<
     MatchSnapshot,
@@ -61,7 +77,7 @@ function toSnapshot(
 
 export function openMatchStream(
   initial: MatchSnapshot,
-  onScore: (score: MatchSnapshot) => void,
+  onScore: (score: MatchSnapshot, ball: BallEvent) => void,
   onState: (state: FeedState) => void
 ) {
   let lastSeq = initial.lastSeq;
@@ -129,7 +145,10 @@ export function openMatchStream(
 
     window.clearTimeout(retryTimer);
 
-    url.searchParams.set("since", String(lastSeq));
+   url.searchParams.set("since", String(lastSeq));
+url.searchParams.set("sync", "1");
+
+let synced = false;
 
     try {
       socket = new WebSocket(url);
@@ -151,14 +170,19 @@ export function openMatchStream(
 
     socket.onmessage = event => {
       try {
-        const ball: BallEvent = JSON.parse(event.data);
+       const ball: BallEvent | {
+  type: "synced";
+  matchId: string;
+} = JSON.parse(event.data);
 
-        if (
-          ball.type !== "ball" ||
-          ball.matchId !== initial.id
-        ) {
-          return;
-        }
+if (ball.matchId !== initial.id) return;
+
+if (ball.type === "synced") {
+  synced = true;
+  return;
+}
+
+if (ball.type !== "ball") return;
 
         if (ball.seq <= lastSeq) return;
 
@@ -175,7 +199,10 @@ export function openMatchStream(
           return;
         }
 
-        onScore(toSnapshot(initial, ball));
+        onScore(toSnapshot(initial, ball), {
+  ...ball,
+  live: synced && !document.hidden
+});
 
         lastSeq = ball.seq;
 

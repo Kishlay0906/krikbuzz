@@ -20,7 +20,15 @@ import {
 } from "./modules/cricket/simulator.js";
 import { parseSince } from "./modules/matches/ball-history.js";
 
-const server = createServer(app);
+const server = createServer((req, res) => {
+  if (closing) {
+    res.writeHead(503, { Connection: "close" });
+    res.end();
+    return;
+  }
+
+  app(req, res);
+});
 const db = getDatabase();
 
 const hub = new WebSocketServer({
@@ -34,6 +42,20 @@ let stopScoring: (() => Promise<void>) | undefined;
 let stopCommentary: (() => Promise<void>) | undefined;
 let stopSummary: (() => Promise<void>) | undefined;
 let closing = false;
+let stopping: Promise<void> | undefined;
+const pending = new Set<Promise<unknown>>();
+
+function track<T>(work: PromiseLike<T>) {
+  const task = Promise.resolve(work);
+
+  pending.add(task);
+
+  const remove = () => pending.delete(task);
+
+  void task.then(remove, remove);
+
+  return task;
+}
 let recovery: Promise<void> | undefined;
 
 const recoveryTimer = setInterval(() => {
@@ -41,9 +63,9 @@ const recoveryTimer = setInterval(() => {
 
   recovery = matchRooms
     .recoverMissed(db)
-    .catch(error => {
-      console.error("[ws] Recovery failed", error);
-    })
+   .catch(() => {
+  console.error("[ws] Recovery failed");
+})
     .finally(() => {
       recovery = undefined;
     });
@@ -95,10 +117,12 @@ server.on("upgrade", async (request, socket, head) => {
     return reject("400 Bad Request");
   }
   try {
-    const match = await db.match.findUnique({
-      where: { id: matchId },
-      select: { id: true }
-    });
+   const match = await track(
+  db.match.findUnique({
+    where: { id: matchId },
+    select: { id: true }
+  })
+);
 
     if (!match) {
       return reject("404 Not Found");
@@ -114,27 +138,20 @@ server.on("upgrade", async (request, socket, head) => {
   }
 
   hub.handleUpgrade(request, socket, head, (client) => {
-    client.on("error", (error) => {
-      console.error("[ws] Client error:", error.message);
+    client.on("error", () => {
+      console.error("[ws] Client error");
     });
 
-          void matchRooms
-      .joinWithReplay(db, matchId, client, since)
-      .catch(error => {
-        console.error("[ws] Replay failed", {
-          matchId,
-          since,
-          error
-        });
-
-        client.close(1011, "Replay failed");
-      });
-
-    console.log("[ws] Connected", {
-      matchId,
-      since,
-      viewers: matchRooms.size(matchId)
-    });
+   void track(matchRooms.joinWithReplay(db, matchId, client, since))
+  .then(() => {
+    if (params.get("sync") === "1" && client.readyState === client.OPEN) {
+      client.send(JSON.stringify({ type: "synced", matchId }));
+    }
+  })
+  .catch(() => {
+    console.error("[ws] Replay failed");
+    client.close(1011, "Replay failed");
+  });
   });
 });
 
@@ -157,33 +174,80 @@ server.listen(env.PORT, () => {
 }
 });
 
-async function shutdown() {
-  if (closing) return;
-
+async function drain() {
   closing = true;
 
-     clearInterval(recoveryTimer);
+  console.info("[shutdown] Draining");
 
+  clearInterval(recoveryTimer);
   stopHeartbeat();
 
-  server.close();
+  const httpDone = new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  });
 
-  hub.close();
+  const wsDone = new Promise<void>((resolve, reject) => {
+    hub.close(error => error ? reject(error) : resolve());
+  });
 
   for (const client of hub.clients) {
-    client.terminate();
+    client.close(1001, "Server restarting");
   }
-  await Promise.all([
-    stopSimulator?.(),
-    stopScoring?.(),
-    stopCommentary?.(),
-    stopSummary?.()
+
+  const forceClose = setTimeout(() => {
+    for (const client of hub.clients) {
+      client.terminate();
+    }
+  }, 2000);
+
+  const stops = [
+    stopSimulator,
+    stopScoring,
+    stopCommentary,
+    stopSummary
+  ];
+
+  const results = await Promise.allSettled([
+    httpDone,
+    wsDone,
+    recovery,
+    ...pending,
+    ...stops.map(async stop => stop?.())
   ]);
-  await recovery;
+
+  clearTimeout(forceClose);
+
   await db.$disconnect();
+
+  if (results.some(result => result.status === "rejected")) {
+    throw new Error("Shutdown incomplete");
+  }
+
+  console.info("[shutdown] Complete");
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+function shutdown() {
+  return stopping ??= drain();
+}
+
+function onSignal() {
+  if (stopping) return;
+
+  const deadline = setTimeout(() => {
+    console.error("[shutdown] Timed out");
+    process.exit(1);
+  }, 15_000);
+
+  void shutdown()
+    .then(() => clearTimeout(deadline))
+    .catch(() => {
+      console.error("[shutdown] Cleanup failed");
+      process.exitCode = 1;
+      deadline.unref();
+    });
+}
+
+process.on("SIGINT", onSignal);
+process.on("SIGTERM", onSignal);
 
 export { server, shutdown };

@@ -431,3 +431,24 @@
     scroll-behavior: smooth;
   }
 }
+/* Animated scoreboard digits */
+
+.score-reel {
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.score-digit {
+  position: relative;
+  display: block;
+  min-width: 1ch;
+  text-align: center;
+}
+
+.score-digit::before {
+  content: attr(data-old);
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  color: var(--color-text);
+}
