@@ -1,3 +1,6 @@
+import { createUserRateLimit } from "../../middleware/user-rate-limit.js";
+import { askSchema, type AskInput } from "../ask/ask.schema.js";
+import { askMatch } from "../ask/ask.service.js";
 import {
   chatFields,
   readChatHistory
@@ -244,5 +247,44 @@ res.status(201).json({ message });
 
     res.set("Cache-Control", "no-store").json(history);
   });
+  const askRateLimit = createUserRateLimit({
+    limit: 10,
+    windowMs: 60_000,
+    code: "ASK_RATE_LIMITED",
+    message: "Too many questions. Please try again shortly."
+  });
+
+  router.post<{ id: string }>(
+    "/:id/ask",
+    requireAuth,
+    validateBody(askSchema),
+    askRateLimit,
+    async (req, res) => {
+      const { question }: AskInput = req.body;
+
+      const result = await askMatch(
+        getDb(),
+        req.params.id,
+        question
+      );
+
+      res.set("Cache-Control", "no-store");
+
+      if (!result.ok) {
+        res.status(503).json({
+          error: {
+            code: result.code,
+            message: "Ask the Match is temporarily unavailable. Please try again."
+          }
+        });
+
+        return;
+      }
+
+      res.status(200).json({
+        answer: result.answer
+      });
+    }
+  );
   return router;
 }

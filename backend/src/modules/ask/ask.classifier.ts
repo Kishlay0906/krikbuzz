@@ -46,6 +46,50 @@ const options = {
     target: "openapi-3.0"
   })
 };
+function localIntent(
+  question: string
+): AskClassification | null {
+  const q = question
+    .toLowerCase()
+    .replace(/[?!.]+$/, "")
+    .trim();
+
+  if (
+    /^(?:who is (?:the )?|who's (?:the )?)?top scorer(?: in (?:this|the) match)?$/.test(q)
+  ) {
+    return {
+      intent: "top_scorer",
+      scope: "match"
+    };
+  }
+
+  if (
+    /^(?:what is (?:the )?|what's (?:the )?)?(?:current )?score$/.test(q)
+  ) {
+    return {
+      intent: "score",
+      scope: "current"
+    };
+  }
+
+  if (
+    /^(?:what is (?:the )?|what's (?:the )?)?target$/.test(q)
+  ) {
+    return {
+      intent: "target",
+      scope: "match"
+    };
+  }
+
+  if (/^how many runs (?:are )?needed(?: to win)?$/.test(q)) {
+    return {
+      intent: "runs_needed",
+      scope: "match"
+    };
+  }
+
+  return null;
+}
 
 export async function classifyQuestion(
   question: string
@@ -54,11 +98,29 @@ export async function classifyQuestion(
     question
   });
 
-  const text = await geminiText(
-    JSON.stringify(input),
-    5000,
-    options
-  );
+  let text: string;
+
+  try {
+    text = await geminiText(
+      JSON.stringify(input),
+      5000,
+      options
+    );
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "status" in error &&
+      error.status === 429
+    ) {
+      const fallback = localIntent(input.question);
+
+      if (fallback) {
+        return fallback;
+      }
+    }
+
+    throw error;
+  }
 
   try {
     return askIntentSchema.parse(

@@ -22,6 +22,28 @@ const replySchema = z.object({
   )
 });
 
+let blockedUntil = 0;
+
+function quotaError() {
+  return Object.assign(
+    new Error("Gemini returned HTTP 429"),
+    { status: 429 }
+  );
+}
+
+function retryAt(header: string | null) {
+  const now = Date.now();
+  const value = header?.trim() ?? "";
+
+  const time = /^\d+$/.test(value)
+    ? now + Number(value) * 1000
+    : Date.parse(value);
+
+  return Number.isFinite(time) && time > now
+    ? time
+    : now + 30_000;
+}
+
 export async function geminiText(
   input: string,
   timeoutMs = 10_000,
@@ -34,6 +56,10 @@ export async function geminiText(
 
   if (!key) {
     throw new Error("GEMINI_API_KEY is missing");
+  }
+
+    if (Date.now() < blockedUntil) {
+    throw quotaError();
   }
 
   const signal = AbortSignal.timeout(timeoutMs);
@@ -86,6 +112,17 @@ export async function geminiText(
 
       response = await request();
     }
+  }
+
+    if (response.status === 429) {
+    blockedUntil = Math.max(
+      blockedUntil,
+      retryAt(response.headers.get("Retry-After"))
+    );
+
+    await response.body?.cancel();
+
+    throw quotaError();
   }
 
   if (!response.ok) {
