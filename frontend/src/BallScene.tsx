@@ -1,3 +1,4 @@
+import { BallMotion } from "./BallMotion";
 import {
   useEffect,
   useLayoutEffect,
@@ -209,8 +210,9 @@ export default function BallScene({
 }) {
   return (
     <Canvas
-      frameloop="demand"
-      dpr={[1, 1.5]}
+  frameloop="demand"
+  resize={{ offsetSize: true }}
+  dpr={[1, 1.5]}
       camera={{
         position: [0, 0, 4],
         fov: 31
@@ -255,7 +257,10 @@ export default function BallScene({
         intensity={2}
       />
 
-      <CricketBall />
+      <BallMotion>
+
+  <CricketBall />
+</BallMotion>
     </Canvas>
   );
 }

@@ -359,3 +359,75 @@
     translate: 5px;
   }
 }
+/* Scroll-linked landing experience */
+
+.fixture .stadium {
+  position: fixed;
+}
+
+.over-guide {
+  margin-top: 28svh;
+  min-height: 66svh;
+  padding-block: 2rem;
+  border-top: 1px solid var(--color-line);
+}
+
+.over-guide h2 {
+  margin-block: 0.3em;
+  font: 700 clamp(2.25rem, 5vw, 4rem)/1.08 var(--font-heading);
+  letter-spacing: -0.045em;
+}
+
+.over-guide ul {
+  display: flex;
+  justify-content: space-around;
+  margin-block: 1.4rem;
+  border-block: 1px solid var(--color-line);
+  padding-block: 0.8rem;
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+/* Desktop layout */
+
+@media (width >= 40rem) {
+  .fixture-copy {
+    min-height: calc(79svh - 10rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .fixture .ball-art {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: start;
+    position: sticky;
+    top: max(
+      1rem,
+      calc(39.5svh + 2.5rem - var(--ball) / 2)
+    );
+  }
+}
+
+/* Mobile layout */
+
+@media (width < 40rem) {
+  .fixture-copy {
+    min-height: calc(
+      100svh - 7.5rem - clamp(7rem, 22svh, 13rem)
+    );
+  }
+
+  .over-guide {
+    margin-top: 0;
+  }
+}
+
+/* Accessible smooth scrolling */
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.fixture) {
+    scroll-behavior: smooth;
+  }
+}
