@@ -39,7 +39,17 @@ try {
       stdio: "inherit"
     });
 
-        if (process.argv.includes("--reconnect")) {
+        if (process.argv.includes("--commentary")) {
+  execSync("npx vitest run tests/commentary.integration.test.ts", {
+    env: {
+      ...env,
+      PORT: "43130",
+      GEMINI_API_KEY: "",
+      RUN_COMMENTARY_TEST: "1"
+    },
+    stdio: "inherit"
+  });
+} else if (process.argv.includes("--reconnect")) {
       execSync("node scripts/test-reconnect.mjs", {
         env,
         stdio: "inherit"
