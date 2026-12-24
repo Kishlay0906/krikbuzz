@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { AuthProvider } from "./AuthProvider";
+import { AuthPage } from "./AuthPage";
 import { MatchScore } from "./MatchScore";
 import { Component, lazy, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -284,7 +286,8 @@ if (!root) {
 
 createRoot(root).render(
   <BrowserRouter>
-    <div className="page-shell">
+    <AuthProvider>
+      <div className="page-shell">
       <header className="site-header">
         <Link
   to="/"
@@ -306,15 +309,19 @@ createRoot(root).render(
   </span>
 </Link>
 
-        <nav aria-label="Main">
-          <NavLink to="/" end>
-            Home
-          </NavLink>
+       <nav aria-label="Main">
+  <NavLink to="/" end>
+    Home
+  </NavLink>
 
-          <NavLink to={matchPath}>
-            Match centre
-          </NavLink>
-        </nav>
+  <NavLink to={matchPath}>
+    Match centre
+  </NavLink>
+
+  <NavLink to="/login">
+    Log in
+  </NavLink>
+</nav>
       </header>
 
       <Routes>
@@ -325,8 +332,19 @@ createRoot(root).render(
           element={<MatchCentre />}
         />
 
+        <Route
+  path="/login"
+  element={<AuthPage />}
+/>
+
+<Route
+  path="/signup"
+  element={<AuthPage signup />}
+/>
+
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </div>
+       </div>
+    </AuthProvider>
   </BrowserRouter>
 );
