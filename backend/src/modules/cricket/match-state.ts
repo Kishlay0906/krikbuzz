@@ -144,14 +144,16 @@ export async function updateOver(
   }
 
   if (ended) {
+    await enqueueJob(
+      tx,
+      "inningsSummary",
+      `summary:${matchId}:${cycleId}:${innings}`,
+      key
+    );
+
     await tx.over.updateMany({
-      where: {
-        ...key,
-        status: "open"
-      },
-      data: {
-        status: "voided"
-      }
+      where: { ...key, status: "open" },
+      data: { status: "voided" }
     });
   }
 

@@ -39,7 +39,16 @@ try {
       stdio: "inherit"
     });
 
-         if (process.argv.includes("--ask-api")) {
+           if (process.argv.includes("--summaries")) {
+      execSync("npx vitest run tests/innings-summary.integration.test.ts", {
+        env: {
+          ...env,
+          RUN_SUMMARY_TEST: "1",
+          GEMINI_API_KEY: ""
+        },
+        stdio: "inherit"
+      });
+    } else if (process.argv.includes("--ask-api")) {
       execSync("npx vitest run tests/ask.api.integration.test.ts", {
         env: {
           ...env,
