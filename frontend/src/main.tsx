@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-
+import { Component, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -9,11 +9,62 @@ import {
   Routes
 } from "react-router";
 
+import "@fontsource-variable/instrument-sans/index.css";
+import brandMark from "./krikbuzz.webp";
 import "./styles.css";
 import { Stadium } from "./Stadium";
 
 const matchPath = "/matches/demo";
+const BallScene = lazy(() => import("./BallScene"));
 
+class HeroBall extends Component {
+  state = {
+    ready: false,
+    failed: false
+  };
+
+  static getDerivedStateFromError() {
+    return {
+      failed: true
+    };
+  }
+
+  render() {
+    const { ready, failed } = this.state;
+
+    const visible = ready && !failed;
+
+    return (
+     <div
+  className={
+    visible
+      ? "ball-art before:hidden after:hidden"
+      : "ball-art"
+  }
+  style={{
+    background: "transparent",
+    filter: [
+      "contrast(1.04)",
+      "saturate(1.03)",
+      "drop-shadow(0 16px 14px rgb(0 0 0 / 55%))",
+      "drop-shadow(12px -8px 32px rgb(209 16 70 / 26%))"
+    ].join(" ")
+  }}
+  aria-hidden="true"
+>
+        {!failed && (
+          <Suspense fallback={null}>
+            <BallScene
+              onReady={() =>
+                this.setState({ ready: true })
+              }
+            />
+          </Suspense>
+        )}
+      </div>
+    );
+  }
+}
 function Home() {
   return (
     <main className="fixture">
@@ -37,7 +88,7 @@ function Home() {
         </Link>
       </div>
 
-      <div className="ball-art" aria-hidden="true" />
+      <HeroBall />
     </main>
   );
 }
@@ -118,34 +169,24 @@ createRoot(root).render(
     <div className="page-shell">
       <header className="site-header">
         <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-xl font-black italic"
-        >
-          <svg
-            aria-hidden="true"
-            width="28"
-            height="28"
-            viewBox="0 0 28 28"
-          >
-            <circle
-              cx="14"
-              cy="14"
-              r="13"
-              className="fill-accent"
-            />
+  to="/"
+  className="inline-flex min-h-11 items-center gap-2"
+  style={{
+    fontFamily: '"Instrument Sans Variable", var(--font-body)'
+  }}
+>
+  <img
+    src={brandMark}
+    alt=""
+    width={39}
+    height={40}
+    className="h-9 w-auto invert sm:h-11"
+  />
 
-            <path
-              d="M4 7Q16 12 20 25M8 3Q20 9 24 21"
-              className="fill-none stroke-canvas"
-              strokeWidth="1.5"
-              strokeDasharray="2 1"
-            />
-          </svg>
-
-          <span>
-            Krikbuzz <span className="text-accent">Live</span>
-          </span>
-        </Link>
+  <span className="text-[1.625rem] font-bold leading-none tracking-[-0.05em] sm:text-[1.875rem]">
+    Krikbuzz
+  </span>
+</Link>
 
         <nav aria-label="Main">
           <NavLink to="/" end>
