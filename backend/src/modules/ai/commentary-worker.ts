@@ -19,7 +19,7 @@ export type CommentaryResult = {
   matchId: string;
   seq: number;
   line: string;
-  source: "gemini" | "fallback";
+  source: "gemini" | "groq" | "fallback";
 };
 
 type Finish = (

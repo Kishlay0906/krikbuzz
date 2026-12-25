@@ -127,9 +127,9 @@ export function InningsRecap({
         <>
           <p className="mt-2 text-sm text-accent">
             Innings {innings} ·{" "}
-            {recap.source === "gemini"
-              ? "AI recap"
-              : "Scorecard recap"}
+            {recap.source === "gemini" || recap.source === "groq"
+  ? "AI recap"
+  : "Scorecard recap"}
           </p>
 
           <ol className="mt-5 grid gap-5 md:grid-cols-3">

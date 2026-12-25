@@ -16,7 +16,7 @@ const envSchema = z.object({
   }),
 
   JWT_SECRET: z.string().trim().min(32),
-
+GROQ_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional()
 });
 

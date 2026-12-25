@@ -16,7 +16,7 @@ export type FeedState =
   matchId: string;
   cycleId: number;
   innings: 1 | 2;
-  source: "gemini" | "fallback";
+  source: "gemini" | "groq" | "fallback";
   highlights: string[];
 };
 
@@ -25,7 +25,11 @@ export function isSummary(s: SummaryEvent) {
     s?.type === "inningsSummary" &&
     Number.isInteger(s.cycleId) &&
     (s.innings === 1 || s.innings === 2) &&
-    (s.source === "gemini" || s.source === "fallback") &&
+    (
+  s.source === "gemini" ||
+  s.source === "groq" ||
+  s.source === "fallback"
+) &&
     Array.isArray(s.highlights) &&
     s.highlights.length === 3 &&
     s.highlights.every(
@@ -39,7 +43,7 @@ export function isSummary(s: SummaryEvent) {
   matchId: string;
   seq: number;
   commentary: string;
-  source: "gemini" | "fallback";
+  source: "gemini" | "groq" | "fallback";
 };
 
 export type BallEvent = {

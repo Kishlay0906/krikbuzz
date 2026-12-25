@@ -1,3 +1,7 @@
+import {
+  groqJson,
+  reserveBackgroundCall
+} from "./groq.js";
 import { z } from "zod";
 import type { CommentaryFacts } from "./commentary-facts.js";
 import { geminiText } from "./gemini.js";
@@ -98,7 +102,8 @@ function endings(
 }
 
 export async function generateCommentaryDraft(
-  facts: CommentaryFacts
+  facts: CommentaryFacts,
+  backup = false
 ) {
   const openings = [
     `${facts.bowler} to ${facts.batter}.`,
@@ -113,14 +118,17 @@ export async function generateCommentaryDraft(
     endings: choices
   });
 
-  const text = await geminiText(
-    input,
-    5000,
-    options
-  );
+  const raw = backup
+    ? await groqJson(
+        input,
+        options.instruction,
+        options.schema
+      )
+    : JSON.parse(
+        await geminiText(input, 5000, options)
+      );
 
-  const reply = replySchema.parse(JSON.parse(text));
-
+  const reply = replySchema.parse(raw);
   const line = singleLine.parse(reply.line);
 
   const valid = openings.some(start =>
@@ -145,6 +153,25 @@ export async function generateCommentary(
       source: "gemini"
     } as const;
   } catch {
+    if (
+      (facts.wicket || facts.batRuns === 6) &&
+      reserveBackgroundCall()
+    ) {
+      try {
+        const line = await generateCommentaryDraft(
+          facts,
+          true
+        );
+
+        return {
+          line,
+          source: "groq"
+        } as const;
+      } catch {
+        // Continue with verified local commentary.
+      }
+    }
+
     const end = endings(facts)[0];
 
     const fallback = singleLine.safeParse(

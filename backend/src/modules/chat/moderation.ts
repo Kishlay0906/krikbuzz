@@ -1,3 +1,4 @@
+import { groqJson } from "../ai/groq.js";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 
@@ -25,15 +26,25 @@ const options = {
 };
 
 export async function classifyMessage(text: string) {
-  const reply = await geminiText(
-    JSON.stringify({ text }),
-    5000,
-    options
-  );
+  const input = JSON.stringify({ text });
 
-  return verdict.parse(
-    JSON.parse(reply)
-  ).decision;
+  try {
+    const reply = await geminiText(
+      input,
+      3500,
+      options
+    );
+
+    return verdict.parse(JSON.parse(reply)).decision;
+  } catch {
+    const result = await groqJson(
+      input,
+      options.instruction,
+      options.schema
+    );
+
+    return verdict.parse(result).decision;
+  }
 }
 
 export const moderateChat: RequestHandler = async (

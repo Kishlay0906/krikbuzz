@@ -144,38 +144,39 @@ switch (q) {
     };
 }
 
-  let text: string;
+    const payload = JSON.stringify(input);
 
   try {
-    text = await geminiText(
-      JSON.stringify(input),
-      5000,
-      options
-    );
+    const text = await geminiText(payload, 5000, options);
+
+    try {
+      return askIntentSchema.parse(JSON.parse(text));
+    } catch {
+      throw new Error("Invalid Gemini classification");
+    }
   } catch (error) {
     if (
       error instanceof Error &&
       "status" in error &&
       error.status === 429
     ) {
-      const fallback = localIntent(input.question);
+      const local = localIntent(input.question);
 
-      if (fallback) {
-        return fallback;
-      }
+      if (local) return local;
     }
 
-    throw error;
-  }
+    if (!process.env.GROQ_API_KEY?.trim()) {
+      throw error;
+    }
 
-  try {
-    return askIntentSchema.parse(
-      JSON.parse(text)
+    const { groqJson } = await import("../ai/groq.js");
+
+    const result = await groqJson(
+      payload,
+      options.instruction,
+      options.schema
     );
-  } catch {
-    throw new Error(
-      "Invalid Gemini classification"
-    );
+
+    return askIntentSchema.parse(result);
   }
 }
-

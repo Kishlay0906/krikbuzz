@@ -34,7 +34,7 @@ export async function enqueueJob(
 export async function claimJob(
   db: PrismaClient,
   type: JobType
-) {
+): Promise<ClaimedJob | null> {
   const [job] = await db.$queryRaw<ClaimedJob[]>`
     WITH exhausted AS (
       UPDATE background_jobs
