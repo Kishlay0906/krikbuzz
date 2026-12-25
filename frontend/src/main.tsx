@@ -3,8 +3,15 @@ import { WicketBell } from "./WicketBell";
 import { AuthProvider } from "./AuthProvider";
 import { AccountMenu } from "./AccountMenu";
 import { AuthPage } from "./AuthPage";
-import { MatchScore } from "./MatchScore";
-import { Component, lazy, Suspense, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -21,6 +28,14 @@ import { Stadium } from "./Stadium";
 
 const matchPath = "/matches/demo";
 const BallScene = lazy(() => import("./BallScene"));
+
+const MatchScore = lazy(async () => {
+  const module = await import("./MatchScore");
+
+  return {
+    default: module.MatchScore
+  };
+});
 
 let introPlayed = false;
 
@@ -156,12 +171,56 @@ class SafeScene extends Component<{
 
 function HeroBall() {
   const [ready, setReady] = useState(false);
+  const art = useRef<HTMLDivElement>(null);
+
+  const [showScene, setShowScene] = useState(false);
+
+  useLayoutEffect(() => launchBall(art.current), []);
+
+  useEffect(() => {
+    const el = art.current;
+
+    if (!el) return;
+
+    let active = true;
+
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    );
+
+    function sync() {
+      if (!active) return;
+
+      if (reduced.matches) {
+        setReady(false);
+      }
+
+      setShowScene(!reduced.matches);
+    }
+
+    const flight = el
+      .getAnimations?.()
+      .find(a => a.id === "stadium-flight");
+
+    if (flight) {
+      void flight.finished.then(sync, sync);
+    } else {
+      sync();
+    }
+
+    reduced.addEventListener("change", sync);
+
+    return () => {
+      active = false;
+      reduced.removeEventListener("change", sync);
+    };
+  }, []);
 
   return (
     <div
-      ref={launchBall}
+      ref={art}
       className={
-        ready
+        ready && showScene
           ? "ball-art before:hidden after:hidden"
           : "ball-art"
       }
@@ -176,7 +235,7 @@ function HeroBall() {
       }}
       aria-hidden="true"
     >
-      <SafeScene show={setReady} />
+      {showScene && <SafeScene show={setReady} />}
     </div>
   );
 }
@@ -254,7 +313,7 @@ function MatchCentre() {
     <main className="space-y-5 py-8">
       <Stadium />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="match-heading flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight">
           Match centre
         </h1>
@@ -262,11 +321,18 @@ function MatchCentre() {
         <WicketBell />
       </div>
 
-      <MatchScore />
+      <Suspense
+        fallback={
+          <p role="status" className="panel text-muted">
+            Loading match…
+          </p>
+        }
+      >
+        <MatchScore />
+      </Suspense>
     </main>
   );
 }
-
 function NotFound() {
   return (
     <main className="py-8">
