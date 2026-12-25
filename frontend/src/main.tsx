@@ -346,3 +346,16 @@ createRoot(root).render(
     </AuthProvider>
   </BrowserRouter>
 );
+
+if (
+  import.meta.env.PROD &&
+  "serviceWorker" in navigator
+) {
+  navigator.serviceWorker
+    .register("/sw.js")
+    .catch(() => {
+      console.warn(
+        "Krikbuzz offline mode could not start."
+      );
+    });
+}

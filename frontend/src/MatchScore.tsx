@@ -287,14 +287,41 @@ const [sync, setSync] = useState<{
   through: number;
 } | null>(null);
 const [attempt, setAttempt] = useState(0);
+  const [offline, setOffline] = useState(
+    () => !navigator.onLine
+  );
+
+  const missing = error === "Demo match not found.";
+
+  useEffect(() => {
+    function update() {
+      setOffline(!navigator.onLine);
+    }
+
+    update();
+
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
     useEffect(() => {
     if (match) {
       saveScore(match);
     }
   }, [match]);
 
-  useEffect(() => {
+   useEffect(() => {
+    if (!navigator.onLine) {
+      setError("Waiting for a connection.");
+      return;
+    }
+
     const controller = new AbortController();
+
     let disconnect: (() => void) | undefined;
 
     async function load() {
@@ -331,9 +358,10 @@ const [attempt, setAttempt] = useState(0);
         throw new Error("Invalid match response.");
       }
 
-if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return;
 
-setMatch(data);
+      setError("");
+      setMatch(data);
 
 disconnect = openMatchStream(
   data,
@@ -374,26 +402,50 @@ disconnect = openMatchStream(
   disconnect?.();
 };
   }, [attempt, chat]);
+    useEffect(() => {
+    if (match || missing || !error) return;
 
-  if (error) {
+    function retry() {
+      setAttempt(n => n + 1);
+    }
+
+    window.addEventListener("online", retry);
+
+    const timer = offline
+      ? undefined
+      : window.setTimeout(retry, 15000);
+
+    return () => {
+      window.removeEventListener("online", retry);
+      window.clearTimeout(timer);
+    };
+  }, [match, missing, error, offline, attempt]);
+
+    if (error) {
     return (
       <section className="panel">
-                  {error !== "Demo match not found." && (
-          <SavedScore />
-        )}
-
-        <p role="alert">{error}</p>
-
-        <button
-          type="button"
-          className="match-link mt-4 cursor-pointer"
-          onClick={() => {
-            setError("");
-            setAttempt(n => n + 1);
-          }}
+        <p
+          role="status"
+          className="mb-4 text-accent"
         >
-          Try again
-        </button>
+          {missing
+            ? error
+            : offline
+              ? "You’re offline. We’ll reconnect automatically."
+              : "Live score unavailable. Retrying automatically…"}
+        </p>
+
+        {!missing && <SavedScore />}
+
+        {!offline && (
+          <button
+            type="button"
+            className="match-link mt-4 cursor-pointer"
+            onClick={() => setAttempt(n => n + 1)}
+          >
+            Try again
+          </button>
+        )}
       </section>
     );
   }
@@ -439,7 +491,12 @@ const home = match.battingSide === "home";
       <p className="eyebrow" data-seq={match.lastSeq}>
   Demo · {label} · <span role="status">{feed}</span>
 </p>
-
+      {feed === "Offline" && (
+        <p className="mt-3 text-accent">
+          You’re offline. The score will update
+          when you reconnect.
+        </p>
+      )}
       <h2 id="score-title" className="mt-3 text-xl font-bold">
         {batting}{" "}
         <span className="text-muted">vs {opponent}</span>
