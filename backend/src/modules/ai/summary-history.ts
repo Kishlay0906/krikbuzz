@@ -15,7 +15,7 @@ const summarySchema = z.strictObject({
   matchId: z.string(),
   cycleId: z.int32().positive(),
   innings: z.union([z.literal(1), z.literal(2)]),
-  source: z.enum(["gemini", "fallback"]),
+  source: z.enum(["gemini", "groq", "fallback"]),
   highlights: z.array(z.string().min(1)).length(3)
 });
 
