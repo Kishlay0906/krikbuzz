@@ -1,3 +1,5 @@
+import { FanChat } from "./FanChat";
+import { createChatFeed } from "./chat-feed";
 import type { Leaderboard as Board } from "./prediction-api";
 import { Leaderboard } from "./Leaderboard";
 import { PredictionPanel } from "./PredictionPanel";
@@ -269,6 +271,7 @@ function Celebration({ delivery }: { delivery: BallEvent | undefined }) {
 }
 
 export function MatchScore() {
+    const [chat] = useState(() => createChatFeed("demo"));
   const [match, setMatch] = useState<MatchSnapshot | null>(null);
   const [error, setError] = useState("");
   const [feed, setFeed] = useState<FeedState>("Connecting");
@@ -350,7 +353,7 @@ disconnect = openMatchStream(
   setSummaries(old => [event, ...old.filter(s =>
     s.cycleId !== event.cycleId || s.innings !== event.innings
   )].slice(0, 4));
-}, setBoard);   
+}, setBoard, chat.receive);   
     }
 
     load().catch(() => {
@@ -363,7 +366,7 @@ disconnect = openMatchStream(
   controller.abort();
   disconnect?.();
 };
-  }, [attempt]);
+  }, [attempt, chat]);
 
   if (error) {
     return (
@@ -474,11 +477,9 @@ const home = match.battingSide === "home";
   live={board}
   sync={sync}
 />
+<FanChat chat={chat} feed={feed} />
 
-<DetailedScorecard
-  match={match}
-  feed={feed}
-/>
+<DetailedScorecard match={match} feed={feed} />
 
 <InningsRecap
   key={cycle}

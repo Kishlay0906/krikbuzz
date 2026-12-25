@@ -1,3 +1,7 @@
+import {
+  isChatMessage,
+  type ChatMessage
+} from "./chat-api";
 import type { Leaderboard } from "./prediction-api";
 import type { MatchSnapshot } from "./MatchScore";
 
@@ -116,7 +120,8 @@ export function openMatchStream(
   onLine: (line: CommentaryEvent) => void,
   onSync: (cursor: { through: number }) => void,
 onSummary: (event: SummaryEvent) => void,
-onBoard: (board: Leaderboard) => void
+onBoard: (board: Leaderboard) => void,
+onChat: (message: ChatMessage) => void
 ) {
   let lastSeq = initial.lastSeq;
   let attempts = 0;
@@ -213,10 +218,25 @@ const ball:
   | CommentaryEvent
   | SummaryEvent
   | (Leaderboard & { type: "leaderboard" })
-  | { type: "synced"; matchId: string }
+  | {
+      type: "chat";
+      matchId: string;
+      message: unknown;
+    }
+  | {
+      type: "synced";
+      matchId: string;
+    }
   = JSON.parse(event.data);
 
 if (ball.matchId !== initial.id) return;
+if (ball.type === "chat") {
+  if (isChatMessage(ball.message, initial.id)) {
+    onChat(ball.message);
+  }
+
+  return;
+}
 
 if (ball.type === "synced") {
   synced = true;
