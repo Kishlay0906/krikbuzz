@@ -1,7 +1,9 @@
-import type { MatchSnapshot } from "./MatchScore";
+import { useVoiceQuestion } from "./useVoiceQuestion";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "./AuthProvider";
+import { AnswerHistory, type MatchAnswer } from "./AnswerHistory";
+
 import {
   ASK_MAX_LENGTH,
   AskError,
@@ -9,14 +11,13 @@ import {
   askValidationError
 } from "./ask-api";
 
+import type { MatchSnapshot } from "./MatchScore";
+
 type Props = {
   match: MatchSnapshot;
 };
 
-type PickQuestion = [
-  label: string,
-  question: string
-];
+type PickQuestion = [label: string, question: string];
 
 function suggestions(match: MatchSnapshot): PickQuestion[] {
   const top: PickQuestion = [
@@ -103,71 +104,139 @@ export function AskPanel({ match }: Props) {
 
 function QuestionForm({ match }: Props) {
   const picks = suggestions(match);
+
   const [draft, setDraft] = useState("");
-
-  const [reply, setReply] = useState<{
-    question: string;
-    answer: string;
-  } | null>(null);
-
+  const [history, setHistory] = useState<MatchAnswer[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
 
+  const nextId = useRef(0);
   const active = useRef<AbortController | null>(null);
+  const retryAt = useRef(0);
 
   const invalid = askValidationError(draft);
+  const cooling = seconds > 0;
+    const voice = useVoiceQuestion(text => {
+    setDraft(previous =>
+      [previous.trim(), text].filter(Boolean).join(" ")
+    );
+  }, setError);
+
+  const blocked = pending || cooling || voice.listening;
 
   useEffect(() => {
-    return () => active.current?.abort();
+    return () => {
+      active.current?.abort();
+    };
   }, []);
 
-  async function submit(pick?: string) {
-  const question = pick ?? draft.trim();
+  useEffect(() => {
+    if (!cooling) return;
 
-  if (active.current || askValidationError(question)) {
-    return;
-  }
-
-  const controller = new AbortController();
-
-  active.current = controller;
-
-  setPending(true);
-  setError("");
-  setReply(null);
-
-  try {
-    const answer = await askMatch(
-      match.id,
-      question,
-      controller.signal
-    );
-
-    if (controller.signal.aborted) return;
-
-    setReply({ question, answer });
-
-    if (pick === undefined) {
-      setDraft("");
-    }
-  } catch (err) {
-    if (!controller.signal.aborted) {
-      setError(
-        err instanceof AskError
-          ? err.message
-          : "Please try again."
+    function tick() {
+      const left = Math.ceil(
+        (retryAt.current - Date.now()) / 1000
       );
-    }
-  } finally {
-    active.current = null;
 
-    if (!controller.signal.aborted) {
-      setPending(false);
+      setSeconds(Math.max(0, left));
+    }
+
+    const timer = window.setInterval(tick, 250);
+
+    document.addEventListener("visibilitychange", tick);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [cooling]);
+
+  const feedback = cooling
+    ? "Question limit reached. You can keep typing while you wait."
+    : error || (draft && invalid);
+
+  async function submit(pick?: string) {
+    const question = pick ?? draft.trim();
+
+        if (
+      active.current ||
+      blocked ||
+      askValidationError(question)
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    active.current = controller;
+
+    setPending(true);
+    setError("");
+
+    try {
+      const answer = await askMatch(
+        match.id,
+        question,
+        controller.signal
+      );
+
+      if (controller.signal.aborted) return;
+
+      const entry: MatchAnswer = {
+        id: ++nextId.current,
+        question,
+        answer,
+        receivedAt: new Date().toISOString()
+      };
+
+      setHistory(previous =>
+        [entry, ...previous].slice(0, 5)
+      );
+
+      if (pick === undefined) {
+        setDraft("");
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+
+      if (!(err instanceof AskError)) {
+        setError(
+          "Could not get an answer. Please try again."
+        );
+      } else if (
+        err.status === 429 &&
+        err.retryAfter > 0
+      ) {
+        retryAt.current =
+          Date.now() + err.retryAfter * 1000;
+
+        setSeconds(err.retryAfter);
+      } else if (err.status === 429) {
+        setError(
+          "Too many questions. Please try again shortly."
+        );
+      } else if (err.status === 503) {
+        setError(
+          "We couldn’t answer that right now. Try a quick question or ask again later."
+        );
+      } else if (err.status === 401) {
+        setError(
+          "Please log in again to ask a question."
+        );
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      active.current = null;
+
+      if (!controller.signal.aborted) {
+        setPending(false);
+      }
     }
   }
-}
 
-   return (
+  return (
     <form
       className="mt-5"
       onSubmit={event => {
@@ -176,38 +245,88 @@ function QuestionForm({ match }: Props) {
       }}
     >
       {picks.length > 0 && (
-  <div
-    role="group"
-    aria-label="Quick questions"
-    className="mb-4 flex flex-wrap gap-2"
-  >
-    {picks.map(([label, question]) => (
-      <button
-        key={question}
-        type="button"
-        title={question}
-        disabled={pending}
-        onClick={() => void submit(question)}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-line bg-black/30 px-3 text-sm font-bold transition-colors hover:border-secondary hover:bg-primary/20 disabled:cursor-wait disabled:opacity-60"
-      >
-        {label}
-
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          className="size-3 text-accent"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
+        <div
+          role="group"
+          aria-label="Quick questions"
+          className="mb-4 flex flex-wrap gap-2"
         >
-          <path d="M3 13 13 3M4 3h9v9" />
-        </svg>
-      </button>
-    ))}
-  </div>
-)}
-    
-      <label htmlFor="ask-input" className="sr-only">
+          {picks.map(([label, question]) => (
+            <button
+              key={question}
+              type="button"
+              title={question}
+              disabled={blocked}
+              onClick={() => void submit(question)}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-line bg-black/30 px-3 text-sm font-bold transition-colors hover:border-secondary hover:bg-primary/20 disabled:cursor-wait disabled:opacity-60"
+            >
+              {label}
+
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="size-3 text-accent"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+              >
+                <path d="M3 13 13 3M4 3h9v9" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+            {voice.supported && (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={pending || cooling}
+            onClick={voice.toggle}
+            className="inline-flex min-h-11 items-center gap-2 border border-line px-3 text-sm font-bold text-accent hover:border-secondary disabled:opacity-50"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className={
+                voice.listening
+                  ? "size-5 text-secondary motion-safe:animate-pulse"
+                  : "size-5"
+              }
+            >
+              <rect
+                x="9"
+                y="2"
+                width="6"
+                height="12"
+                rx="3"
+              />
+
+              <path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6" />
+            </svg>
+
+            {voice.listening
+              ? "Cancel dictation"
+              : "Ask by voice"}
+          </button>
+
+          <span
+            role="status"
+            className="text-sm text-muted"
+          >
+            {voice.listening
+              ? "Listening… Pause when you finish, then review your question."
+              : "Your browser may process audio online. Press Ask to send the text."}
+          </span>
+        </div>
+      )}
+
+      <label
+        htmlFor="ask-input"
+        className="sr-only"
+      >
         Your question
       </label>
 
@@ -215,10 +334,10 @@ function QuestionForm({ match }: Props) {
         <input
           id="ask-input"
           dir="auto"
-          placeholder="Who is the top scorer?"
+          placeholder="Who has scored the most runs?"
           className="min-h-12 min-w-0 flex-1 border border-line bg-black/50 px-4 placeholder:text-muted focus:border-secondary"
           value={draft}
-          readOnly={pending}
+          readOnly={pending || voice.listening}
           aria-describedby="ask-count ask-error"
           aria-invalid={Boolean(draft && invalid)}
           onChange={event => {
@@ -229,10 +348,14 @@ function QuestionForm({ match }: Props) {
 
         <button
           type="submit"
-          disabled={pending || Boolean(invalid)}
+                    disabled={blocked || Boolean(invalid)}
           className="min-h-12 min-w-32 cursor-pointer bg-primary px-5 font-bold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-muted"
         >
-          {pending ? "Asking…" : "Ask →"}
+          {pending
+            ? "Asking…"
+            : cooling
+              ? `Wait ${seconds}s`
+              : "Ask →"}
         </button>
       </div>
 
@@ -242,7 +365,7 @@ function QuestionForm({ match }: Props) {
           role="alert"
           className="text-accent"
         >
-          {error || (draft && invalid)}
+          {feedback}
         </p>
 
         <span
@@ -274,22 +397,9 @@ function QuestionForm({ match }: Props) {
             Checking the scorecard…
           </p>
         )}
-
-        {reply && (
-          <div className="mt-4 border-l-2 border-secondary bg-black/30 p-4 [overflow-wrap:anywhere]">
-            <p dir="auto" className="text-muted">
-              {reply.question}
-            </p>
-
-            <p
-              dir="auto"
-              className="mt-2 text-xl font-bold"
-            >
-              {reply.answer}
-            </p>
-          </div>
-        )}
       </div>
+
+      <AnswerHistory entries={history} />
     </form>
   );
 }
