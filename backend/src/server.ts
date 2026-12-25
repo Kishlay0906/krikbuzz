@@ -1,3 +1,6 @@
+import {
+  createCommentaryBuffer
+} from "./modules/ai/commentary-buffer.js";
 import { isAllowedOrigin } from "./middleware/origin.js";
 import { startSummaryWorker } from "./modules/ai/innings-summary-worker.js";
 import {
@@ -163,10 +166,11 @@ server.listen(env.PORT, () => {
   stopScoring = startScoringWorker(db);
 
   stopCommentary = startCommentaryWorker(
-    db,
-    (job, result) =>
-      saveAndPublishCommentary(db, job, result)
-  );
+  db,
+  (job, result) =>
+    saveAndPublishCommentary(db, job, result),
+  createCommentaryBuffer()
+);
     stopSummary = startSummaryWorker(db);
   stopSimulator = startSimulator(() =>
     simulateDemoBall(db)

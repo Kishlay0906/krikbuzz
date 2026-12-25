@@ -74,12 +74,26 @@ it.runIf(process.env.RUN_COMMENTARY_TEST === "1")(
           line: expectedLine
         });
       })
-      .mockRejectedValueOnce(new Error("Timeout"));
+      .mockImplementationOnce(async input => {
+  const { openings, endings } = JSON.parse(input);
+
+  return JSON.stringify({
+    line: openings[0] + " " + endings[0]
+  });
+});
 
     try {
       if (!server.listening) {
-        await once(server, "listening");
-      }
+  await vi.waitFor(
+    () => {
+      expect(server.listening).toBe(true);
+    },
+    {
+      timeout: 5000,
+      interval: 50
+    }
+  );
+}
 
       socket = new WebSocket(
         `ws://${host}/ws?matchId=demo&since=0`
@@ -139,7 +153,7 @@ it.runIf(process.env.RUN_COMMENTARY_TEST === "1")(
         ["commentary", 2]
       ]);
 
-      expect(events[2]?.source).toBe("fallback");
+      expect(events[2]?.source).toBe("gemini");
 
       expect(events[2]?.commentary).toBeTruthy();
 

@@ -27,7 +27,10 @@ vi.mock("../src/modules/ai/commentary.js", () => ({
 
 const find = vi.fn();
 
+const defer = vi.fn();
+
 const db = {
+  $executeRaw: defer,
   delivery: {
     findUniqueOrThrow: find
   }
@@ -65,7 +68,7 @@ it("skips generation when the queue is empty", async () => {
   expect(finish).not.toHaveBeenCalled();
 });
 
-it.each(["gemini", "fallback"] as const)(
+it.each(["gemini", "groq", "fallback"] as const)(
   "hands off a %s result",
   async source => {
     vi.mocked(claimJob).mockResolvedValue(job);
@@ -89,7 +92,22 @@ it.each(["gemini", "fallback"] as const)(
       source
     });
 
+    defer.mockResolvedValue(1);
+
     await processNextCommentary(db, finish);
+
+    if (source === "fallback") {
+      expect(defer).toHaveBeenCalledWith(
+        expect.anything(),
+        30,
+        job.jobKey,
+        job.leaseToken
+      );
+
+      expect(finish).not.toHaveBeenCalled();
+
+      return;
+    }
 
     expect(generateCommentary).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -123,7 +141,6 @@ it("rejects an invalid sequence before reading the database", async () => {
   ).rejects.toThrow();
 
   expect(find).not.toHaveBeenCalled();
-
   expect(finish).not.toHaveBeenCalled();
 });
 
