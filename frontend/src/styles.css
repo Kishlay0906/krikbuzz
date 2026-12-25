@@ -452,3 +452,88 @@
   bottom: 100%;
   color: var(--color-text);
 }
+
+/* Prediction panel */
+
+.prediction-panel {
+  @apply grid items-center gap-5 border-y border-line bg-surface px-4 py-6 sm:px-8;
+
+  background-image: radial-gradient(
+    ellipse at 0% 100%,
+    #d1104626,
+    transparent 65%
+  );
+}
+
+@media (width >= 48rem) {
+  .prediction-panel {
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .prediction-panel > a {
+    justify-self: end;
+  }
+}
+
+.run-choice {
+  @apply relative isolate grid min-h-20 cursor-pointer place-content-center overflow-hidden border border-line bg-black/40 text-center;
+}
+
+.run-choice strong {
+  font-size: clamp(1.2rem, 4vw, 1.95rem);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Diagonal selection animation */
+
+.run-choice::before {
+  content: "";
+  position: absolute;
+  inset: 0 -25%;
+  z-index: -1;
+
+  background: linear-gradient(
+    115deg,
+    #88062f,
+    var(--color-primary)
+  );
+
+  transform: translateX(-100%) skewX(-15deg);
+}
+
+.run-choice:has(:checked)::before {
+  transform: skewX(-15deg);
+}
+
+/* Selection indicator */
+
+.run-choice:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 0.8rem;
+}
+
+.run-choice:has(:checked),
+.run-choice:has(:enabled):hover {
+  border-color: var(--color-secondary);
+}
+
+.run-choice:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.run-choice:has(:disabled) {
+  cursor: default;
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: no-preference) {
+  .run-choice::before {
+    transition: transform 220ms ease-out;
+  }
+}

@@ -1,4 +1,4 @@
-
+import { PredictionPanel } from "./PredictionPanel";
 import { CommentaryFeed } from "./CommentaryFeed";
 import { InningsRecap } from "./InningsRecap";
 
@@ -475,6 +475,8 @@ const home = match.battingSide === "home";
   live={balls}
   feed={feed}
 />
+
+<PredictionPanel match={match} last={last} feed={feed} />
 
 <DetailedScorecard
   match={match}

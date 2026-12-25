@@ -1,3 +1,4 @@
+import { readPrediction } from "../predictions/read-prediction.js";
 import { readSummaryHistory } from "../ai/summary-history.js";
 import { createUserRateLimit } from "../../middleware/user-rate-limit.js";
 import { askSchema, type AskInput } from "../ask/ask.schema.js";
@@ -162,7 +163,29 @@ export function createMatchesRouter(getDb: () => PrismaClient) {
         throw error;
       }
     }
-  );
+  );router.get<{ id: string }>(
+  "/:id/predictions/me",
+  requireAuth,
+  async (req, res) => {
+    if (!req.user) {
+      throw new AppError(
+        401,
+        "UNAUTHORIZED",
+        "Authentication required."
+      );
+    }
+
+    const state = await readPrediction(
+      getDb(),
+      req.params.id,
+      req.user.id
+    );
+
+    res
+      .set("Cache-Control", "private, no-store")
+      .json(state);
+  }
+);
 
     router.post<{ id: string }>(
     "/:id/predictions",
