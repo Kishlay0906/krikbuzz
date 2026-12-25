@@ -1,3 +1,4 @@
+import { notifyWicket } from "../push/notify-wicket.js";
 import { enqueueJob } from "../../jobs/job-queue.js";
 import { matchRooms } from "../../realtime/match-rooms.js";
 import { updateOver } from "./match-state.js";
@@ -96,6 +97,11 @@ export async function persistDelivery(
       error
     });
   }
+  if (ball.wicket) {
+  void notifyWicket(db, scoreAfter).catch(() => {
+    console.warn("[push] Wicket alert failed");
+  });
+}
 
   return result;
 }

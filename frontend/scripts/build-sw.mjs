@@ -99,5 +99,39 @@ self.addEventListener("fetch", event => {
     })()
   );
 });
+self.addEventListener("push", event => {
+  const data = event.data?.json();
+
+  if (data?.matchId !== "demo") return;
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      tag: data.tag,
+      icon: "/icons/krikbuzz-192.png"
+    })
+  );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+
+  event.waitUntil((async () => {
+    const url = new URL(
+      "/matches/demo",
+      self.location.origin
+    ).href;
+
+    const tabs = await self.clients.matchAll({
+      type: "window"
+    });
+
+    const tab = tabs.find(t => t.url === url);
+
+    return tab
+      ? tab.focus()
+      : self.clients.openWindow(url);
+  })());
+});
 `
 );

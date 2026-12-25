@@ -28,7 +28,7 @@ const hosts = new Set([
   "web.push.apple.com"
 ]);
 
-const endpoint = z.string().max(2048).refine(value => {
+export const endpoint = z.string().max(2048).refine(value => {
   try {
     const url = new URL(value);
 

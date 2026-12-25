@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { WicketBell } from "./WicketBell";
 import { AuthProvider } from "./AuthProvider";
 import { AccountMenu } from "./AccountMenu";
 import { AuthPage } from "./AuthPage";
@@ -253,9 +254,13 @@ function MatchCentre() {
     <main className="space-y-5 py-8">
       <Stadium />
 
-      <h1 className="text-3xl font-bold tracking-tight">
-        Match centre
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight">
+          Match centre
+        </h1>
+
+        <WicketBell />
+      </div>
 
       <MatchScore />
     </main>
