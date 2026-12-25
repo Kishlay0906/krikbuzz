@@ -1,5 +1,14 @@
-import { useState } from "react";
-import { NavLink } from "react-router";
+import { useState, type FormEvent } from "react";
+
+import { NavLink, Navigate } from "react-router";
+
+import {
+  AuthError,
+  login,
+  signup as register
+} from "./auth-api";
+
+import { useAuth } from "./AuthProvider";
 
 import { Stadium } from "./Stadium";
 
@@ -81,13 +90,112 @@ function FieldArt() {
 }
 
 function AuthForm({ signup }: { signup: boolean }) {
+  const { startSession } = useAuth();
+
+  
+
   const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState(false);
+
+  async function submit(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (pending) return;
+
+    const form = event.currentTarget;
+
+    const data = new FormData(form);
+
+    const name = String(
+      data.get("name") ?? ""
+    ).trim();
+
+    const email = String(
+      data.get("email") ?? ""
+    ).trim();
+
+    const password = String(
+      data.get("password") ?? ""
+    );
+
+    if (signup && !name) {
+      return setError("Enter your display name.");
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return setError("Enter a valid email address.");
+    }
+
+    if (!password.trim()) {
+      return setError("Enter your password.");
+    }
+
+    setError("");
+    setPending(true);
+
+    let registered = false;
+
+    try {
+      const session = signup
+        ? await register({
+            name,
+            email,
+            password
+          })
+        : await login({
+            email,
+            password
+          });
+
+      registered = signup;
+
+if (!form.isConnected) return;
+
+await startSession(session);
+    } catch (err) {
+      if (registered) {
+        setCreated(true);
+      } else {
+        setError(
+          err instanceof AuthError
+            ? err.message
+            : "Could not start your session. Please try again."
+        );
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (created) {
+    return (
+      <div role="alert" className="min-h-[22rem]">
+        <p>
+          Your account was created, but we couldn't
+          confirm your session.
+        </p>
+
+        <NavLink
+          to="/login"
+          className="match-link mt-5"
+        >
+          Log in
+        </NavLink>
+      </div>
+    );
+  }
 
   return (
     <form
       method="post"
       className="grid gap-5"
-      onSubmit={e => e.preventDefault()}
+      onSubmit={submit}
+      aria-busy={pending}
+      onInput={() => setError("")}
     >
       {signup && (
         <label>
@@ -97,6 +205,7 @@ function AuthForm({ signup }: { signup: boolean }) {
             name="name"
             autoComplete="nickname"
             required
+            readOnly={pending}
           />
         </label>
       )}
@@ -109,6 +218,7 @@ function AuthForm({ signup }: { signup: boolean }) {
           name="email"
           autoComplete="email"
           required
+          readOnly={pending}
         />
       </label>
 
@@ -128,6 +238,7 @@ function AuthForm({ signup }: { signup: boolean }) {
                 : "current-password"
             }
             required
+            readOnly={pending}
           />
 
           <button
@@ -140,12 +251,24 @@ function AuthForm({ signup }: { signup: boolean }) {
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="text-accent">
+          {error}
+        </p>
+      )}
+
       <button
         type="submit"
-        disabled
-        className="match-link mt-1 justify-between disabled:cursor-not-allowed"
+        disabled={pending}
+        className="match-link mt-1 cursor-pointer justify-between disabled:cursor-wait disabled:opacity-70"
       >
-        {signup ? "Create account" : "Log in"}
+        {pending
+          ? signup
+            ? "Creating account…"
+            : "Logging in…"
+          : signup
+            ? "Create account"
+            : "Log in"}
 
         <span aria-hidden="true">→</span>
       </button>
@@ -158,36 +281,47 @@ export function AuthPage({
 }: {
   signup?: boolean;
 }) {
+  const { user, status, refresh } = useAuth();
+
+  if (status === "checking") {
+    return (
+      <main className="py-8" role="status">
+        Checking your session…
+      </main>
+    );
+  }
+
+  if (status === "ready" && user) {
+    return <Navigate to="/matches/demo" replace />;
+  }
+
   return (
     <main className="access" data-signup={signup}>
       <Stadium />
-
       <FieldArt />
 
       <section aria-labelledby="access-title">
         <h1 id="access-title">
           {signup ? "Join Krikbuzz" : "Welcome back"}
-
           <span className="text-secondary">.</span>
         </h1>
 
-        <nav
-          aria-label="Account"
-          className="access-switch"
-        >
-          <NavLink to="/login">
-            Log in
-          </NavLink>
-
-          <NavLink to="/signup">
-            Sign up
-          </NavLink>
+        <nav aria-label="Account" className="access-switch">
+          <NavLink to="/login">Log in</NavLink>
+          <NavLink to="/signup">Sign up</NavLink>
         </nav>
 
-        <AuthForm
-          key={String(signup)}
-          signup={signup}
-        />
+        {status === "unavailable" && (
+          <button
+            type="button"
+            className="mb-3 min-h-11 text-accent underline"
+            onClick={() => void refresh()}
+          >
+            Session unavailable. Retry
+          </button>
+        )}
+
+        <AuthForm key={String(signup)} signup={signup} />
       </section>
     </main>
   );

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { AuthProvider } from "./AuthProvider";
+import { AccountMenu } from "./AccountMenu";
 import { AuthPage } from "./AuthPage";
 import { MatchScore } from "./MatchScore";
 import { Component, lazy, Suspense, useState } from "react";
@@ -317,10 +318,7 @@ createRoot(root).render(
   <NavLink to={matchPath}>
     Match centre
   </NavLink>
-
-  <NavLink to="/login">
-    Log in
-  </NavLink>
+<AccountMenu />
 </nav>
       </header>
 
