@@ -15,6 +15,7 @@ import {
 } from "./commentary-facts.js";
 
 import {
+  commentaryTemplate,
   generateCommentary
 } from "./commentary.js";
 
@@ -28,7 +29,7 @@ export type CommentaryResult = {
   matchId: string;
   seq: number;
   line: string;
-  source: "gemini" | "groq" | "fallback";
+  source: "gemini" | "groq" | "cache" | "fallback";
 };
 
 type Finish = (
@@ -56,6 +57,45 @@ export async function processNextCommentary(
   ) {
     throw new Error("Commentary job key mismatch");
   }
+const template = queue
+  ? commentaryTemplate(facts)
+  : null;
+
+if (template) {
+  const rows = await db.commentaryTemplate
+    .findMany({
+      where: {
+        eventKey: template.key
+      },
+      orderBy: {
+        variant: "asc"
+      }
+    })
+    .catch(() => {
+      console.warn("[commentary] Cache read failed");
+      return [];
+    });
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[
+      (key.seq + i) % rows.length
+    ];
+
+    if (!row) continue;
+
+    const line = template.render(row);
+
+    if (!line) continue;
+
+    await finish(job, {
+      ...key,
+      line,
+      source: "cache"
+    });
+
+    return;
+  }
+}
 
   const result = queue
     ? await queue(key.matchId, key.seq, facts)
@@ -93,12 +133,34 @@ export async function processNextCommentary(
     return;
   }
 
-  await finish(job, {
-    ...key,
-    ...result
-  });
+const variant = template?.encode(result.line);
 
-  if (queue) {
+await finish(job, {
+  ...key,
+  ...result
+});
+
+if (template && variant !== undefined) {
+  await db.commentaryTemplate
+    .createMany({
+      data: [
+        {
+          eventKey: template.key,
+          variant,
+          provider: result.source
+        }
+      ],
+
+      skipDuplicates: true
+    })
+    .catch(() => {
+      console.warn(
+        "[commentary] Cache write failed"
+      );
+    });
+}
+
+if (queue) {
   await recover(db);
 }
 }

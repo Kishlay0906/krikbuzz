@@ -275,3 +275,60 @@ export async function generateCommentaryBatch(
     );
   }
 }
+
+export function commentaryTemplate(
+  f: CommentaryFacts
+) {
+  const key = [
+    "v1",
+    f.extraType,
+    f.batRuns,
+    f.extras,
+    f.totalRuns,
+    f.wicket,
+    f.isLegal
+  ].join(":");
+
+  const lines = [
+    `${f.bowler} to ${f.batter}.`,
+    `${f.batter} faces ${f.bowler}.`
+  ].flatMap(start =>
+    endings(f).map(end => `${start} ${end}`)
+  );
+
+  return {
+    key,
+
+    encode(line: string) {
+      const variant = lines.indexOf(
+        singleLine.parse(line)
+      );
+
+      if (variant < 0) {
+        throw new Error("Unverified commentary");
+      }
+
+      return variant;
+    },
+
+    render(row: {
+      eventKey: string;
+      variant: number;
+    }) {
+      if (
+        row.eventKey !== key ||
+        !Number.isInteger(row.variant)
+      ) {
+        return null;
+      }
+
+      const result = singleLine.safeParse(
+        lines[row.variant]
+      );
+
+      return result.success
+        ? result.data
+        : null;
+    }
+  };
+}

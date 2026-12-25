@@ -112,10 +112,15 @@ export function CommentaryFeed({
       recent.get(b.seq)?.commentary ??
       null;
 
-    recent.set(b.seq, {
-      ...b,
-      commentary
-    });
+   const commentarySource =
+  b.commentarySource ??
+  recent.get(b.seq)?.commentarySource;
+
+recent.set(b.seq, {
+  ...b,
+  commentary,
+  commentarySource
+});
   }
 
   const rows = [...recent.values()]
@@ -193,6 +198,8 @@ export function CommentaryFeed({
             c => c.seq === b.seq
           );
 
+          const source = line?.source ?? b.commentarySource;
+
           const total = b.batRuns + b.extras;
 
           const summary = b.wicket
@@ -234,12 +241,17 @@ export function CommentaryFeed({
                   >
                     {clock.format(new Date(b.createdAt))}
                   </time>
+{source === "cache" && (
+  <span className="text-accent">
+    AI template
+  </span>
+)}
 
-                  {line?.source === "gemini" && (
-                    <span className="text-accent">
-                      AI
-                    </span>
-                  )}
+{(source === "gemini" || source === "groq") && (
+  <span className="text-accent">
+    AI
+  </span>
+)}
                 </div>
 
                 <p className="mt-1 break-words">

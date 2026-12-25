@@ -38,15 +38,16 @@ export function isSummary(s: SummaryEvent) {
   );
 }
 
-  export type CommentaryEvent = {
+ export type CommentaryEvent = {
   type: "commentary";
   matchId: string;
   seq: number;
   commentary: string;
-  source: "gemini" | "groq" | "fallback";
+  source: "gemini" | "groq" | "cache" | "fallback";
 };
 
 export type BallEvent = {
+  commentarySource?: CommentaryEvent["source"];
   commentary: string | null;
   createdAt: string;
   type: "ball";

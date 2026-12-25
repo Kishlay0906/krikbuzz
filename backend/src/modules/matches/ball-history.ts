@@ -82,8 +82,56 @@ export async function readBallsSince(
     }
   }
 
-  return rows.map((row) => ({
-    type: "ball" as const,
-    ...row
-  }));
+ const keys = rows
+  .slice(-12)
+  .filter(row => row.commentary)
+  .map(row => `commentary:${matchId}:${row.seq}`);
+
+const sources = new Map<string, string>();
+
+if (keys.length) {
+  const jobs = await db.backgroundJob.findMany({
+    where: {
+      jobKey: {
+        in: keys
+      },
+      type: "commentary",
+      status: "succeeded"
+    },
+
+    select: {
+      jobKey: true,
+      result: true
+    }
+  });
+
+  for (const { jobKey, result } of jobs) {
+    if (
+      !result ||
+      typeof result !== "object" ||
+      Array.isArray(result)
+    ) {
+      continue;
+    }
+
+    const source = result.source;
+
+    if (
+      source === "groq" ||
+      source === "gemini" ||
+      source === "cache"
+    ) {
+      sources.set(jobKey, source);
+    }
+  }
+}
+
+return rows.map(row => ({
+  type: "ball" as const,
+  ...row,
+
+  commentarySource: sources.get(
+    `commentary:${matchId}:${row.seq}`
+  )
+}));
 }
