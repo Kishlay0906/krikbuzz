@@ -477,7 +477,7 @@ const home = match.battingSide === "home";
   live={board}
   sync={sync}
 />
-<FanChat chat={chat} feed={feed} />
+<FanChat chat={chat} feed={feed} sync={sync} />
 
 <DetailedScorecard match={match} feed={feed} />
 

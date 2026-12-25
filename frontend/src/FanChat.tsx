@@ -1,3 +1,4 @@
+import { ChatComposer } from "./ChatComposer";
 import {
   useEffect,
   useLayoutEffect,
@@ -7,7 +8,7 @@ import {
 } from "react";
 import { Link } from "react-router";
 import { useAuth } from "./AuthProvider";
-import { getChatHistory } from "./chat-api";
+
 import type { ChatFeed } from "./chat-feed";
 import type { FeedState } from "./match-stream";
 
@@ -16,12 +17,10 @@ const clock = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit"
 });
 
-export function FanChat({
-  chat,
-  feed
-}: {
+export function FanChat({ chat, feed, sync }: {
   chat: ChatFeed;
   feed: FeedState;
+  sync: { through: number } | null;
 }) {
   const { user, status } = useAuth();
 
@@ -35,8 +34,9 @@ export function FanChat({
   >("loading");
 
   const [request, setRequest] = useState<{
+    sync: typeof sync;
     before?: string;
-  }>({});
+  }>({ sync });
 
   const [away, setAway] = useState(false);
 
@@ -49,34 +49,39 @@ export function FanChat({
   } | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    getChatHistory(chat.matchId, request.before)
+    const before =
+      request.sync === sync ? request.before : undefined;
+
+    setPhase("loading");
+
+    chat.readPage(before, controller.signal)
       .then(page => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
 
         const view = box.current;
         const row = view?.querySelector("li");
 
-        if (request.before && row && view) {
+        if (before && row && view) {
           anchor.current = {
             row,
             top: row.offsetTop - view.scrollTop
           };
         }
 
-        chat.addPage(page, request.before);
+        chat.addPage(page, before);
 
         setPhase("ready");
       })
       .catch(() => {
-        if (active) setPhase("error");
+        if (!controller.signal.aborted) {
+          setPhase("error");
+        }
       });
 
-    return () => {
-      active = false;
-    };
-  }, [chat, request]);
+    return () => controller.abort();
+  }, [chat, request, sync]);
 
   useLayoutEffect(() => {
     const view = box.current;
@@ -89,10 +94,39 @@ export function FanChat({
       view.scrollTop = mark.row.offsetTop - mark.top;
     } else if (follow.current) {
       view.scrollTop = view.scrollHeight;
+
+      const id = chat.lastLiveId();
+
+      if (
+        id &&
+        id === messages.at(-1)?.id &&
+        !document.hidden &&
+        !window.matchMedia(
+          "(prefers-reduced-motion: reduce)"
+        ).matches
+      ) {
+        view.querySelector("li:last-child")?.animate(
+          [
+            {
+              opacity: 0.35,
+              transform: "translateY(6px)"
+            },
+            {
+              opacity: 1,
+              transform: "translateY(0)"
+            }
+          ],
+          {
+            duration: 220,
+            easing: "ease-out"
+          }
+        );
+      }
     }
 
     anchor.current = null;
-  }, [messages]);
+  }, [chat, messages]);
+
 
   function trackScroll() {
     const view = box.current;
@@ -160,8 +194,9 @@ export function FanChat({
               setPhase("loading");
 
               setRequest({
-                before: messages[0]?.id
-              });
+  sync,
+  before: messages[0]?.id
+});
             }}
           >
             Load earlier messages
@@ -259,7 +294,7 @@ export function FanChat({
           })}
         </ol>
       </div>
-
+{user && <ChatComposer key={user.id} chat={chat} />}
       {!user && status === "ready" && (
         <Link
           to="/login"

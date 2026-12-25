@@ -5,7 +5,7 @@ import { env } from "../../config/env.js";
 const endpoint =
   "https://generativelanguage.googleapis.com/v1beta/interactions";
 
-const model = "gemini-3.5-flash-lite";
+const defaultModel = "gemini-3.5-flash-lite";
 
 const replySchema = z.object({
   status: z.literal("completed"),
@@ -22,7 +22,7 @@ const replySchema = z.object({
   )
 });
 
-let blockedUntil = 0;
+const blockedUntil = new Map<string, number>();
 
 function quotaError() {
   return Object.assign(
@@ -48,9 +48,10 @@ export async function geminiText(
   input: string,
   timeoutMs = 10_000,
   options?: {
-    instruction: string;
-    schema: Record<string, unknown>;
-  }
+  instruction: string;
+  schema: Record<string, unknown>;
+  model?: string;
+}
 ) {
   const key = env.GEMINI_API_KEY?.trim();
 
@@ -58,9 +59,11 @@ export async function geminiText(
     throw new Error("GEMINI_API_KEY is missing");
   }
 
-    if (Date.now() < blockedUntil) {
-    throw quotaError();
-  }
+    const model = options?.model ?? defaultModel;
+
+if (Date.now() < (blockedUntil.get(model) ?? 0)) {
+  throw quotaError();
+}
 
   const signal = AbortSignal.timeout(timeoutMs);
 
@@ -115,10 +118,12 @@ export async function geminiText(
   }
 
     if (response.status === 429) {
-    blockedUntil = Math.max(
-      blockedUntil,
-      retryAt(response.headers.get("Retry-After"))
-    );
+    const until = retryAt(response.headers.get("Retry-After"));
+
+blockedUntil.set(
+  model,
+  Math.max(blockedUntil.get(model) ?? 0, until)
+);
 
     await response.body?.cancel();
 

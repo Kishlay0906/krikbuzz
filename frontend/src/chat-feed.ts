@@ -1,4 +1,8 @@
-import type { ChatMessage, ChatPage } from "./chat-api";
+import {
+  getChatHistory,
+  type ChatMessage,
+  type ChatPage
+} from "./chat-api";
 
 const LIVE_LIMIT = 100;
 
@@ -13,7 +17,8 @@ export function mergeMessages(
   }
 
   return Array.from(unique.values()).sort((a, b) => {
-    const time = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    const time =
+      Date.parse(a.createdAt) - Date.parse(b.createdAt);
 
     if (time !== 0) return time;
 
@@ -28,6 +33,7 @@ export function createChatFeed(matchId: string) {
 
   let capacity = LIVE_LIMIT;
   let more = false;
+  let lastLiveId: string | undefined;
 
   function update(next: ChatMessage[], older: boolean) {
     more = older || next.length > capacity;
@@ -39,7 +45,53 @@ export function createChatFeed(matchId: string) {
     }
   }
 
+  async function readPage(
+    before: string | undefined,
+    signal: AbortSignal
+  ) {
+    const oldest = messages[0]?.id;
+
+    const page = await getChatHistory(matchId, before);
+
+    if (before || !oldest) return page;
+
+    let batch = page.messages;
+    let cursor = page.nextBefore;
+
+    while (
+      cursor &&
+      batch.length < capacity &&
+      !batch.some(m => m.id === oldest)
+    ) {
+      signal.throwIfAborted();
+
+      const older = await getChatHistory(matchId, cursor);
+
+      if (older.nextBefore === cursor) {
+        throw new Error("Repeated chat cursor");
+      }
+
+      batch = [...older.messages, ...batch];
+
+      cursor = older.nextBefore;
+    }
+
+    const index = batch.findIndex(m => m.id === oldest);
+
+    if (index > 0) {
+      batch = batch.slice(index);
+      cursor = oldest;
+    }
+
+    return {
+      messages: batch,
+      nextBefore: cursor
+    };
+  }
+
   function addPage(page: ChatPage, before?: string) {
+    lastLiveId = undefined;
+
     const batch = page.messages.filter(
       m => m.matchId === matchId
     );
@@ -57,6 +109,8 @@ export function createChatFeed(matchId: string) {
 
     if (messages.some(m => m.id === message.id)) return;
 
+    lastLiveId = message.id;
+
     update(mergeMessages(messages, [message]), more);
   }
 
@@ -71,7 +125,9 @@ export function createChatFeed(matchId: string) {
   return {
     matchId,
     receive,
+    readPage,
     addPage,
+    lastLiveId: () => lastLiveId,
     hasOlder: () => more,
     subscribe,
     getSnapshot: () => messages
