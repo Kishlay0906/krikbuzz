@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { requireAuth } from "./middleware/require-auth.js";
 import { apiCors } from "./middleware/origin.js";
 import express from "express";
@@ -130,6 +131,23 @@ app.get(
 app.use("/api/auth", authRouter);
 
 app.use("/api/matches", createMatchesRouter(getDatabase));
+
+if (process.env.NODE_ENV === "production") {
+  const web = fileURLToPath(
+    new URL("../../frontend/dist/", import.meta.url)
+  );
+
+  app.use(express.static(web));
+
+  app.get(
+    ["/login", "/signup", "/matches/demo"],
+    (_req, res) => {
+      res.sendFile("index.html", {
+        root: web
+      });
+    }
+  );
+}
 
 app.use(notFoundHandler);
 
