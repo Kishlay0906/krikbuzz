@@ -15,15 +15,16 @@ enum Role {
 }
 
 model User {
-  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String        @unique
-  name         String
-  passwordHash String        @map("password_hash")
-  role         Role          @default(fan)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  predictions  Prediction[]
-  chatMessages ChatMessage[]
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String             @unique
+  name              String
+  passwordHash      String             @map("password_hash")
+  role              Role               @default(fan)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  predictions       Prediction[]
+  chatMessages      ChatMessage[]
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
 }
@@ -58,11 +59,12 @@ model Match {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  players      Player[]      @relation("Squad")
-  striker      Player?       @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
-  nonStriker   Player?       @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
-  overs        Over[]
-  chatMessages ChatMessage[]
+  players           Player[]           @relation("Squad")
+  striker           Player?            @relation("Striker", fields: [id, strikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  nonStriker        Player?            @relation("NonStriker", fields: [id, nonStrikerId], references: [matchId, id], onDelete: NoAction, onUpdate: NoAction)
+  overs             Over[]
+  chatMessages      ChatMessage[]
+  pushSubscriptions PushSubscription[]
 
   @@map("matches")
 }
@@ -214,4 +216,22 @@ model BackgroundJob {
   @@index([status, availableAt])
   @@index([status, leaseUntil])
   @@map("background_jobs")
+}
+
+model PushSubscription {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  matchId   String   @map("match_id")
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, endpoint])
+  @@index([userId])
+  @@map("push_subscriptions")
 }

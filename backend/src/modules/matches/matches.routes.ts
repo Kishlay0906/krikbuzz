@@ -1,3 +1,6 @@
+import {
+  registerPushRoutes
+} from "../push/push.routes.js";
 import { readPrediction } from "../predictions/read-prediction.js";
 import { readSummaryHistory } from "../ai/summary-history.js";
 import { createUserRateLimit } from "../../middleware/user-rate-limit.js";
@@ -62,6 +65,7 @@ function snapshot(row: MatchRow) {
 
 export function createMatchesRouter(getDb: () => PrismaClient) {
   const router = Router();
+  registerPushRoutes(router, getDb);
 
   router.get("/", async (_req, res) => {
     const rows = await getDb().match.findMany({
