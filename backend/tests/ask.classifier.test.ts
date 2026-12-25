@@ -100,3 +100,37 @@ it("keeps timeouts distinct from unsupported questions", async () => {
     classifyQuestion("Score?")
   ).rejects.toThrow("Timeout");
 });
+
+it.each([
+  "who has scored the highest runs?",
+  "Who scored the most runs in this match?",
+  "Which batter has made the most runs?"
+])("recognizes a match-wide batting leader locally: %s",
+  async question => {
+    await expect(
+      classifyQuestion(question)
+    ).resolves.toEqual({
+      intent: "top_scorer",
+      scope: "match"
+    });
+
+    expect(gemini).not.toHaveBeenCalled();
+  }
+);
+
+it("preserves a first-innings restriction", async () => {
+  const result = {
+    intent: "top_scorer",
+    scope: "first"
+  };
+
+  gemini.mockResolvedValueOnce(JSON.stringify(result));
+
+  await expect(
+    classifyQuestion(
+      "Who scored the most runs in the first innings?"
+    )
+  ).resolves.toEqual(result);
+
+  expect(gemini).toHaveBeenCalledTimes(1);
+});

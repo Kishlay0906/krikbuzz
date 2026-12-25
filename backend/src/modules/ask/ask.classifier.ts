@@ -97,6 +97,52 @@ export async function classifyQuestion(
   const input = askSchema.parse({
     question
   });
+  const q = input.question
+  .toLowerCase()
+  .replace(/[?!.]+$/, "")
+  .trim();
+
+const mostRuns =
+  /^(?:who|which batter|which player) (?:has )?(?:scored|made) (?:the )?(?:most|highest) runs(?: in (?:this|the) match)?$/;
+
+if (mostRuns.test(q)) {
+  return {
+    intent: "top_scorer",
+    scope: "match"
+  };
+}
+
+switch (q) {
+  case "what is the current run rate":
+    return {
+      intent: "run_rate",
+      scope: "current"
+    };
+
+  case "how many boundaries have been hit in this match":
+    return {
+      intent: "boundaries",
+      scope: "match"
+    };
+
+  case "what is the target":
+    return {
+      intent: "target",
+      scope: "match"
+    };
+
+  case "how many runs are needed to win":
+    return {
+      intent: "runs_needed",
+      scope: "match"
+    };
+
+  case "who won this match":
+    return {
+      intent: "match_result",
+      scope: "match"
+    };
+}
 
   let text: string;
 
@@ -132,3 +178,4 @@ export async function classifyQuestion(
     );
   }
 }
+

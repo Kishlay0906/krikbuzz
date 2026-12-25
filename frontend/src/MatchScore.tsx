@@ -1,3 +1,4 @@
+import { AskPanel } from "./AskPanel";
 import { FanChat } from "./FanChat";
 import { createChatFeed } from "./chat-feed";
 import type { Leaderboard as Board } from "./prediction-api";
@@ -478,6 +479,10 @@ const home = match.battingSide === "home";
   sync={sync}
 />
 <FanChat chat={chat} feed={feed} sync={sync} />
+<AskPanel
+  key={match.id + ":" + match.cycleId}
+  match={match}
+/>
 
 <DetailedScorecard match={match} feed={feed} />
 
