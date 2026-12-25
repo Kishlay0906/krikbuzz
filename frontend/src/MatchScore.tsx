@@ -1,3 +1,4 @@
+import { saveScore, SavedScore } from "./SavedScore";
 import { AskPanel } from "./AskPanel";
 import { FanChat } from "./FanChat";
 import { createChatFeed } from "./chat-feed";
@@ -285,7 +286,12 @@ export function MatchScore() {
 const [sync, setSync] = useState<{
   through: number;
 } | null>(null);
-  const [attempt, setAttempt] = useState(0);
+const [attempt, setAttempt] = useState(0);
+    useEffect(() => {
+    if (match) {
+      saveScore(match);
+    }
+  }, [match]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -372,6 +378,10 @@ disconnect = openMatchStream(
   if (error) {
     return (
       <section className="panel">
+                  {error !== "Demo match not found." && (
+          <SavedScore />
+        )}
+
         <p role="alert">{error}</p>
 
         <button
