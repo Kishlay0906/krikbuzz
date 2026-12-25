@@ -1,3 +1,5 @@
+import type { Leaderboard as Board } from "./prediction-api";
+import { Leaderboard } from "./Leaderboard";
 import { PredictionPanel } from "./PredictionPanel";
 import { CommentaryFeed } from "./CommentaryFeed";
 import { InningsRecap } from "./InningsRecap";
@@ -270,6 +272,7 @@ export function MatchScore() {
   const [match, setMatch] = useState<MatchSnapshot | null>(null);
   const [error, setError] = useState("");
   const [feed, setFeed] = useState<FeedState>("Connecting");
+  const [board, setBoard] = useState<Board | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [summaries, setSummaries] =
   useState<SummaryEvent[]>([]);
@@ -343,24 +346,11 @@ disconnect = openMatchStream(
         ...old.filter(c => c.seq !== line.seq)
       ].slice(0, 32)
     );
-  },
-
-  
-  setSync,
-
-  event => {
-    setSummaries(old =>
-      [
-        event,
-        ...old.filter(
-          s =>
-            s.cycleId !== event.cycleId ||
-            s.innings !== event.innings
-        )
-      ].slice(0, 4)
-    );
-  }
-);   
+  }, setSync, event => {
+  setSummaries(old => [event, ...old.filter(s =>
+    s.cycleId !== event.cycleId || s.innings !== event.innings
+  )].slice(0, 4));
+}, setBoard);   
     }
 
     load().catch(() => {
@@ -477,6 +467,13 @@ const home = match.battingSide === "home";
 />
 
 <PredictionPanel match={match} last={last} feed={feed} />
+<Leaderboard
+  key={match.id + ":" + match.cycleId}
+  matchId={match.id}
+  cycleId={match.cycleId}
+  live={board}
+  sync={sync}
+/>
 
 <DetailedScorecard
   match={match}

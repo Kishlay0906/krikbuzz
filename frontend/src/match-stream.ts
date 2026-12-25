@@ -1,3 +1,4 @@
+import type { Leaderboard } from "./prediction-api";
 import type { MatchSnapshot } from "./MatchScore";
 
 export type FeedState =
@@ -114,7 +115,8 @@ export function openMatchStream(
   onState: (state: FeedState) => void,
   onLine: (line: CommentaryEvent) => void,
   onSync: (cursor: { through: number }) => void,
-onSummary: (event: SummaryEvent) => void
+onSummary: (event: SummaryEvent) => void,
+onBoard: (board: Leaderboard) => void
 ) {
   let lastSeq = initial.lastSeq;
   let attempts = 0;
@@ -206,14 +208,13 @@ let synced = false;
 
     socket.onmessage = event => {
       try {
- const ball:
+const ball:
   | BallEvent
   | CommentaryEvent
   | SummaryEvent
-  | {
-      type: "synced";
-      matchId: string;
-    } = JSON.parse(event.data);
+  | (Leaderboard & { type: "leaderboard" })
+  | { type: "synced"; matchId: string }
+  = JSON.parse(event.data);
 
 if (ball.matchId !== initial.id) return;
 
@@ -221,6 +222,24 @@ if (ball.type === "synced") {
   synced = true;
 
   onSync({ through: lastSeq });
+
+  return;
+}
+if (ball.type === "leaderboard") {
+  if (
+    Number.isInteger(ball.cycleId) &&
+    Array.isArray(ball.leaderboard) &&
+    ball.leaderboard.every(row =>
+      typeof row?.userId === "string" &&
+      typeof row.name === "string" &&
+      Number.isInteger(row.rank) &&
+      row.rank > 0 &&
+      Number.isInteger(row.points) &&
+      row.points >= 0
+    )
+  ) {
+    onBoard(ball);
+  }
 
   return;
 }
