@@ -1,199 +1,296 @@
-# Krikbuzz Live
+# Krikbuzz
 
-A real-time cricket match centre that brings live scoring,
-ball-by-ball commentary, fan predictions, interactive chat
-and AI-powered match insights into a single application.
+A real-time cricket match centre combining live scoring,
+AI-assisted commentary, interactive predictions, fan chat
+and intelligent match insights.
+
+[Live Application](https://krikbuzz-s2dx.onrender.com)
+
+[Live Match](https://krikbuzz-s2dx.onrender.com/matches/demo)
 
 ## Overview
 
-Following a live cricket match often involves switching between
-scorecards, commentary feeds, statistics and discussions.
+Krikbuzz simulates continuous five-over cricket matches between
+India and Australia using a persistent cricket scoring engine.
 
-Krikbuzz Live aims to combine these experiences into a responsive,
-mobile-first web application where users can follow a match,
-interact with other fans and access match statistics in real time.
+The application delivers real-time match updates through
+WebSockets while independently processing commentary,
+predictions, moderation and innings summaries.
 
-The application will use a continuously running cricket simulator
-to provide a live match experience independent of external cricket
-data providers.
-
-## Planned Features
+## Features
 
 ### Live Match Centre
 
-- Real-time scoreboard and ball-by-ball updates
-- Batting and bowling statistics
-- Current run rate and innings tracking
-- Automatic reconnection and missed delivery recovery
-- Persistent match history
+- Ball-by-ball live scoring
+- Batting and bowling scorecards
+- Wides, no-balls, byes and leg-byes
+- Automatic strike rotation
+- Innings transitions and target calculation
+- Continuous match simulation
+- Persistent match state and restart recovery
 
-### Authentication
+### Real-Time Communication
 
-- User registration and login
-- JWT-based authentication
-- Role-based access control for fans and administrators
+- Match-specific WebSocket rooms
+- Sequence-based delivery ordering
+- Automatic reconnection
+- Missed delivery recovery
+- Heartbeat monitoring
+- Persistent delivery history
 
-### Fan Predictions
+### AI Commentary
 
-- Upcoming over run predictions
+- Gemini and Groq integration
+- Persistent AI-reviewed commentary cache
+- 44 commentary variants across 11 simulator patterns
+- Delivery-specific factual validation
+- Asynchronous background processing
+- Retry and job recovery mechanisms
+
+### AI Match Intelligence
+
+- Natural-language match questions
+- Database-backed statistical answers
+- Grounded innings summaries
+- Quota-aware model failover
+- Scorecard-based fallback responses
+- Voice-based questions on supported browsers
+
+### Predictions
+
+- Upcoming over predictions
 - Automatic prediction locking
-- Points-based scoring system
-- Live leaderboard updates
+- Duplicate submission prevention
+- Idempotent prediction settlement
+- Live leaderboard
 
-### Fan Chat
+### Authentication and Chat
 
-- Real-time match-specific chat
+- JWT authentication
+- Argon2id password hashing
+- Fan and administrator roles
+- Match-specific chat
 - Message rate limiting
-- AI-powered content moderation
+- Content moderation
 
-### AI Integration
+### Progressive Web Application
 
-- Ball-by-ball commentary generation
-- Match-related question answering
-- Database-backed statistical responses
-- Asynchronous AI processing
+- Offline access to saved scorecards
+- Last-saved timestamp
+- Web Push wicket alerts
+- Responsive mobile interface
+- Interactive 3D cricket animations
 
-### Additional Features
-
-- AI-generated innings summaries
-- Offline scorecard access
-- Wicket notifications
-- Voice-based match questions
-- Multi-instance WebSocket scaling
-
-## Planned Technology Stack
+## Technology Stack
 
 | Layer | Technology |
-|-------|------------|
+|---|---|
 | Frontend | React, TypeScript, Vite |
 | Styling | Tailwind CSS |
-| Backend | Node.js, Express.js |
+| Animation | Three.js, React Three Fiber |
+| Backend | Node.js, Express |
 | Database | PostgreSQL |
 | ORM | Prisma |
-| Real-time Communication | WebSockets (ws) |
+| Real-time | WebSockets |
 | Authentication | JWT, Argon2id |
 | Validation | Zod |
-| AI Integration | Google Gemini API |
-| Containerization | Docker Compose |
-| Distributed Messaging | Redis Pub/Sub |
-| Testing | Vitest, Supertest, Playwright |
+| AI | Gemini, Groq |
+| Notifications | Web Push API |
+| Testing | Vitest, Supertest |
+| Local infrastructure | Docker Compose |
+| Deployment | Render, Neon |
 
-## Planned Repository Structure
+## Repository Structure
 
-```text
-krikbuzz/
-├── backend/       # REST APIs, cricket engine, WebSockets and workers
-├── frontend/      # React web application
-├── shared/        # Shared types and validation schemas
-├── tests/         # End-to-end and load tests
-├── docs/          # Architecture and technical documentation
-├── .gitignore
-└── README.md
-```
+- `backend/` — APIs, cricket engine, workers and WebSockets
+- `frontend/` — React application and service worker
+- `shared/` — Shared TypeScript contracts
+- `docs/` — Technical documentation
+- `scripts/` — Environment setup utilities
 
-## Development Roadmap
+## Architecture
 
-- [x] Phase 01 - Repository and environment setup
-- [x] Phase 02 - Backend foundation and API contract
-- [ ] Phase 03 - Database design and persistence
-- [ ] Phase 04 - Authentication and authorization
-- [ ] Phase 05 - Cricket scoring engine
-- [ ] Phase 06 - Match simulator and REST APIs
-- [ ] Phase 07 - WebSockets and reconnect recovery
-- [ ] Phase 08 - Frontend and live match centre
-- [ ] Phase 09 - Predictions and leaderboard
-- [ ] Phase 10 - Real-time chat and AI moderation
-- [ ] Phase 11 - AI commentary and match questions
-- [ ] Phase 12 - Product polish and acceptance testing
-- [ ] Phase 13 - Optional enhancements
-- [ ] Phase 14 - Production readiness and documentation
-- [ ] Phase 15 - Deployment and final verification
+The simulator generates a delivery every 2.5 seconds under
+normal operating conditions.
 
-## Engineering Objectives
+Each delivery updates the match state and delivery history
+inside a PostgreSQL transaction.
 
-- Deliver live score updates within one second.
-- Preserve delivery ordering during network interruptions.
-- Prevent duplicate predictions and inconsistent scoring.
-- Ensure AI processing does not delay live match updates.
-- Generate statistical answers from verified match records.
-- Maintain persistent and recoverable application state.
+After committing the transaction, the server broadcasts the
+delivery to connected clients.
 
-## Documentation
+Background workers independently process AI commentary,
+innings summaries and prediction settlement.
 
-- [API Contract](docs/api-contract.md)
+Clients reconnect using their last received sequence number
+to recover missed deliveries.
 
-## Start the Backend
-
-```bash
-npm run dev -w backend
-
-## Local Development Setup
+## Local Setup
 
 ### Prerequisites
 
 - Node.js 24
 - npm
-- Docker Desktop with Docker Compose
+- Docker Desktop
 - Git
 
-### Clone the repository
+### 1. Clone and install
 
 ```bash
 git clone https://github.com/Kishlay0906/krikbuzz.git
 cd krikbuzz
-```
-
-### Install dependencies
-
-```bash
 npm ci
 ```
 
-### Initialize local environment variables
+### 2. Initialize environment
 
 ```bash
 node scripts/init-env.mjs
 ```
 
-This generates a private `.env` file containing local database
-credentials and a JWT secret.
+Confirm that the root `.env` contains:
 
-The initialization script preserves existing environment files.
-Additional configuration variables are documented in `.env.example`.
+```env
+PORT=43129
+CLIENT_ORIGIN=http://localhost:5173
+```
 
-### Start PostgreSQL
+Optional environment variables for AI features:
+
+```env
+GEMINI_API_KEY=
+GROQ_API_KEY=
+```
+
+For Web Push, set VAPID_SUBJECT to a valid mailto contact
+in `.env`, then run:
+
+```bash
+node backend/scripts/setup-push.mjs
+```
+
+Never commit private environment variables.
+
+### 3. Start PostgreSQL
 
 ```bash
 docker compose up -d --wait db
 ```
 
-### Build shared contracts
+### 4. Prepare the database
 
 ```bash
-npm run build -w @krikbuzz/shared
+npm run build -w shared
+cd backend
+npx prisma generate
+npx prisma migrate deploy
+npm run build
+node --env-file=../.env dist/scripts/seed-demo.js
+cd ..
 ```
 
-### Start the frontend
+### 5. Start backend
+
+```bash
+npm run dev -w backend
+```
+
+### 6. Start frontend
+
+Open another terminal in the repository root.
 
 ```bash
 npm run dev -w frontend
 ```
 
-The development server normally runs at http://localhost:5173.
+Open http://localhost:5173
 
-### Code quality checks
+## Testing
+
+### Code quality and builds
 
 ```bash
 npm run lint
-npm run format:check
-npm run typecheck --workspaces
+npm run build -w shared
+npm run build -w backend
+npm run build -w frontend
 ```
 
-## Development Status
+### Backend tests
 
-The initial development environment includes the frontend,
-backend and shared TypeScript workspaces, code quality tooling
-and a persistent local PostgreSQL database.
+```bash
+cd backend
+npm test
+```
 
-HTTP endpoints, authentication, cricket simulation and real-time
-match features are under development.
+### Database integration tests
+
+Use a local PostgreSQL installation with permission to
+create temporary test databases.
+
+```bash
+node --env-file=../.env scripts/test-db.mjs
+node --env-file=../.env scripts/test-db.mjs --commentary
+node --env-file=../.env scripts/test-db.mjs --summaries
+node --env-file=../.env scripts/test-db.mjs --summary-ws
+node --env-file=../.env scripts/test-db.mjs --ask
+node --env-file=../.env scripts/test-db.mjs --ask-api
+node --env-file=../.env scripts/test-db.mjs --restart
+node --env-file=../.env scripts/test-db.mjs --reconnect
+```
+
+### WebSocket load testing
+
+Start the backend before running these commands from
+the backend directory.
+
+```bash
+node scripts/test-ws-load.mjs http://127.0.0.1:43129
+node scripts/check-ws-load.mjs
+```
+
+## Verification Results
+
+Results recorded during development across separate test runs.
+
+| Test | Observed result |
+|---|---|
+| Backend automated tests | 314 passed |
+| Concurrent WebSocket clients | 50 |
+| Local WebSocket receipts | 250/250 |
+| Local maximum measured latency | 294 ms |
+| Reconnection recovery | 111 ordered deliveries |
+| Restart recovery | Passed |
+| Production commentary sample | 130/130 deliveries |
+| Production innings summary sample | 4/4 accurate |
+| Offline scorecard | Passed |
+
+## Demo Guide
+
+1. Open the deployed application.
+2. Navigate to the live match.
+3. Observe live deliveries and commentary.
+4. Register a fan account.
+5. Submit an upcoming-over prediction.
+6. Explore the leaderboard and match chat.
+7. Ask a question such as "Who is the top scorer?"
+8. Observe the innings summary after an innings ends.
+9. Enable wicket alerts on a supported device.
+10. Reload offline after the service worker has activated
+    to inspect the saved scorecard.
+
+## Assumptions and Limitations
+
+- Matches use simulated cricket data and fictional players.
+- The demo runs five-over innings.
+- The deployment uses a single application instance.
+- AI availability depends on provider quotas.
+- Cached commentary variants reduce external API usage.
+- Free hosting may introduce cold starts and latency spikes.
+- Push and voice support depend on browser capabilities.
+- Measured performance represents sampled test conditions.
+
+## Author
+
+Kishlay Anand
+Indian Institute of Technology Kharagpur

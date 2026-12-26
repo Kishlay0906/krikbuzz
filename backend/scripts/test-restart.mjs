@@ -59,7 +59,7 @@ async function runUntil(seq) {
       });
 
       if (job?.status === "succeeded") {
-        assert.equal(job.result?.source, "fallback");
+        assert.equal(job.result?.source, "cache");
 
         const ball = await db.delivery.findUniqueOrThrow({
           where: {
@@ -86,6 +86,7 @@ async function runUntil(seq) {
     assert.fail(
   "Timed out waiting for commentary on delivery " + seq
 );
+
   } finally {
     server.kill("SIGKILL");
     await exited;
