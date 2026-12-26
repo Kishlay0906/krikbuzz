@@ -16,6 +16,9 @@ function runs(n: number) {
   return n === 1 ? "1 run" : `${n} runs`;
 }
 
+let nextRetry = 0;
+const retries: number[] = [];
+
 export async function generateInningsSummary(facts: Facts) {
   const [score, batting, peak] = facts.highlights;
 
@@ -105,7 +108,7 @@ export async function generateInningsSummary(facts: Facts) {
     } as const;
   }
 
-  try {
+   try {
     const text = await geminiText(
       input,
       5000,
@@ -113,7 +116,18 @@ export async function generateInningsSummary(facts: Facts) {
     );
 
     return recap(JSON.parse(text), "gemini");
-  } catch {
+  } catch (error) {
+    const quota =
+      error instanceof Error &&
+      "status" in error &&
+      error.status === 429;
+
+    console.warn(
+      "[summary] Gemini",
+      quota ? "429" : "failed",
+      key
+    );
+
     if (reserveBackgroundCall()) {
       try {
         const raw = await groqJson(
@@ -124,9 +138,55 @@ export async function generateInningsSummary(facts: Facts) {
 
         return recap(raw, "groq");
       } catch {
-        // Use verified scorecard sentences below.
+        console.warn("[summary] Groq failed", key);
+      }
+    } else {
+      console.warn(
+        "[summary] Groq unavailable or limited",
+        key
+      );
+    }
+
+    const now = Date.now();
+
+    while (
+      retries.length &&
+      now - retries[0]! >= 86_400_000
+    ) {
+      retries.shift();
+    }
+
+    if (
+      quota &&
+      now >= nextRetry &&
+      retries.length < 60
+    ) {
+      nextRetry = now + 60_000;
+      retries.push(now);
+
+      try {
+        const text = await geminiText(
+          input,
+          3500,
+          {
+            ...options,
+            model: "gemini-3.1-flash-lite"
+          }
+        );
+
+        return recap(JSON.parse(text), "gemini");
+      } catch {
+        console.warn(
+          "[summary] Gemini 3.1 failed",
+          key
+        );
       }
     }
+
+    console.warn(
+      "[summary] Scorecard fallback",
+      key
+    );
 
     return {
       key,

@@ -138,3 +138,42 @@ it("handles a chase won on a wide during quota exhaustion", async () => {
     "Over 1 was the most productive with 1 run."
   ]);
 });
+
+it("uses Gemini 3.1 once per minute after quota and no Groq", async () => {
+  vi.stubEnv("GROQ_API_KEY", "");
+  vi.useFakeTimers();
+
+  try {
+    vi.advanceTimersByTime(61000);
+
+    const quota = Object.assign(
+      new Error("Quota"),
+      { status: 429 }
+    );
+
+    ai.mockRejectedValue(quota)
+      .mockRejectedValueOnce(quota)
+      .mockResolvedValueOnce(
+        JSON.stringify(valid)
+      );
+
+    expect(
+      (await generateInningsSummary(facts)).source
+    ).toBe("gemini");
+
+    expect(ai).toHaveBeenLastCalledWith(
+      expect.any(String),
+      3500,
+      expect.objectContaining({
+        model: "gemini-3.1-flash-lite"
+      })
+    );
+
+    expect(
+      (await generateInningsSummary(facts)).source
+    ).toBe("fallback");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  }
+});
